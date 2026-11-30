@@ -2,7 +2,8 @@
   import Icon from '../components/Icon.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import ClientCard from '../components/ClientCard.svelte';
-  import { app, refresh, connect, savePrefs, isFlagged } from '../lib/store.svelte.js';
+  import { app, refresh, connect, savePrefs, isFlagged, selectClient } from '../lib/store.svelte.js';
+  import { downloadConfig } from '../lib/download.js';
   import { bytes, status, clientState, STATE_LABEL, connection, handshakeTime, ago, errorText } from '../lib/format.js';
   import { SORT_KEYS, sortClients, nextSort } from '../lib/sort.js';
   import { filterClients, normalizeQuery } from '../lib/filter.js';
@@ -41,6 +42,16 @@
     app.filter = 'all';
   }
   let refreshing = $state(false);
+  let downloading = $state({});
+
+  async function downloadRow(name) {
+    downloading[name] = true;
+    try {
+      await downloadConfig(name);
+    } finally {
+      delete downloading[name];
+    }
+  }
 
   async function manualRefresh() {
     refreshing = true;
@@ -246,7 +257,8 @@
             {@render head('address', 'px-3 py-2')}
             {@render head('handshake', 'px-3 py-2')}
             {@render head('download', 'px-3 py-2 text-right', true)}
-            {@render head('upload', 'py-2 pr-4 pl-3 text-right', true)}
+            {@render head('upload', 'px-3 py-2 text-right', true)}
+            <th class="py-2 pr-4 pl-2"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody class="tabular">
@@ -256,12 +268,12 @@
             <tr
               class="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2 {c.manageable ? '' : 'text-ink-3'}
                 {app.selected === c.name ? 'bg-accent-soft' : ''}"
-              onclick={() => (app.selected = c.name)}
+              onclick={() => selectClient(c.name)}
             >
               <td class="py-2.5 pr-3 pl-4">
                 <div class="flex items-center gap-1.5">
                   <StatusMark {state} label={c.manageable ? undefined : 'Managed outside wgmanager'} />
-                  <button class="font-medium hover:underline" onclick={(e) => { e.stopPropagation(); app.selected = c.name; }}>{c.name}</button>
+                  <button class="font-medium hover:underline" onclick={(e) => { e.stopPropagation(); selectClient(c.name); }}>{c.name}</button>
                   {#if app.notes[c.public_key]}
                     {@const text = app.notes[c.public_key]}
                     <span class="shrink-0 text-ink-3" title={text} role="img" aria-label="Has a note"><Icon name="note" size={14} /></span>
@@ -284,7 +296,35 @@
                 </div>
               </td>
               <td class="px-3 py-2.5 text-right text-ink-2">{c.live ? bytes(c.transfer_tx) : '—'}</td>
-              <td class="py-2.5 pr-4 pl-3 text-right text-ink-2">{c.live ? bytes(c.transfer_rx) : '—'}</td>
+              <td class="px-3 py-2.5 text-right text-ink-2">{c.live ? bytes(c.transfer_rx) : '—'}</td>
+              <td class="py-1.5 pr-3 pl-2 text-right">
+                {#if c.manageable}
+                  <div class="inline-flex items-center gap-0.5">
+                    <button
+                      class="grid size-7 place-items-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+                      aria-label="Show QR code for {c.name}"
+                      title={app.hostError ? 'Configs cannot be fetched until the server can be reached' : 'Show QR code'}
+                      disabled={!!app.hostError}
+                      onclick={(e) => { e.stopPropagation(); selectClient(c.name, { openConfig: 'qr' }); }}
+                    >
+                      <Icon name="qr" size={15} />
+                    </button>
+                    <button
+                      class="grid size-7 place-items-center rounded-md text-ink-2 hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+                      aria-label="Download {c.name}.conf"
+                      title={app.hostError ? 'Configs cannot be fetched until the server can be reached' : `Download ${c.name}.conf`}
+                      disabled={!!app.hostError || !!downloading[c.name]}
+                      onclick={(e) => { e.stopPropagation(); downloadRow(c.name); }}
+                    >
+                      {#if downloading[c.name]}
+                        <span class="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>
+                      {:else}
+                        <Icon name="download" size={15} />
+                      {/if}
+                    </button>
+                  </div>
+                {/if}
+              </td>
             </tr>
           {/each}
         </tbody>

@@ -30,6 +30,7 @@ export const app = $state({
   hostKey: null, // {pinned, offered} while the server identity needs confirming
   now: Date.now() / 1000,
   selected: null, // client name in the detail panel
+  openConfig: null, // null | 'qr': initial ConfigView mode when opening the panel
   adding: false,
   pending: {}, // name -> action in flight
   failures: [], // unacknowledged failure warnings (from the server, plus local ones)
@@ -81,7 +82,7 @@ function resetSessionState() {
   stopPolling();
   Object.assign(app, {
     view: 'clients', list: null, version: null, settings: null, listError: null, hostError: null,
-    hostKey: null, selected: null, adding: false, pending: {}, failures: [],
+    hostKey: null, selected: null, openConfig: null, adding: false, pending: {}, failures: [],
     notes: {}, notesUnreadable: false, notesFailed: false, noteDraft: null, noteDirty: false, discard: null, search: '', filter: 'all',
   });
   // Signing in again returns to the page in the address bar.
@@ -219,6 +220,14 @@ export async function saveNote(publicKey, text) {
 export function leavePanel(step) {
   if (app.noteDirty) app.discard = step;
   else step();
+}
+
+/** Open a client's detail panel (optionally pre-opening its QR view). */
+export function selectClient(name, { openConfig = null } = {}) {
+  leavePanel(() => {
+    app.openConfig = openConfig;
+    app.selected = name;
+  });
 }
 
 // --- polling: one request at a time, never overlapping --------------------------

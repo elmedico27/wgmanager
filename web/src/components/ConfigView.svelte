@@ -2,10 +2,11 @@
   // QR code and config text for one client. Nothing is fetched until the admin
   // asks for it, because both contain the client's private key.
   import { copyText, COPY_FAILED } from '../lib/clipboard.js';
+  import { downloadConfig } from '../lib/download.js';
   import Icon from './Icon.svelte';
-  import { api, MOCK } from '../lib/api.js';
+  import { api } from '../lib/api.js';
   import { errorText } from '../lib/format.js';
-  import { notify } from '../lib/store.svelte.js';
+  import { app, notify } from '../lib/store.svelte.js';
   import { onDestroy, untrack } from 'svelte';
 
   let { name, config: given = null, open = null } = $props();
@@ -15,6 +16,15 @@
   let text = $state(untrack(() => given));
   let error = $state(null);
   let loading = $state(false);
+
+  $effect(() => {
+    if (open) {
+      mode = open;
+      untrack(() => {
+        if (app.openConfig === open) app.openConfig = null;
+      });
+    }
+  });
 
   $effect(() => {
     if (mode === 'qr' && !qr) loadQr();
@@ -41,21 +51,9 @@
 
   let downloading = $state(false);
   async function download() {
-    // Fetched first, so a failure shows here instead of navigating away.
     downloading = true;
-    const r = await api.download(name);
+    await downloadConfig(name);
     downloading = false;
-    if (!r.ok) {
-      notify(`Could not download ${name}.conf. ${errorText(r.error)}`);
-      return;
-    }
-    const url = URL.createObjectURL(r.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${name}.conf`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    if (MOCK) notify('Download started. Some preview viewers block downloads; the real app sends the file from the server.');
   }
 
   async function copy() {
@@ -70,7 +68,7 @@
 <div class="flex flex-col gap-3">
   <div class="flex flex-wrap gap-2">
     <button class="btn {mode === 'qr' ? 'btn-primary' : 'btn-ghost'}" onclick={() => (mode = mode === 'qr' ? null : 'qr')}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" /></svg>
+      <Icon name="qr" size={16} />
       {mode === 'qr' ? 'Hide QR code' : 'Show QR code'}
     </button>
     <button class="btn {mode === 'text' ? 'btn-primary' : 'btn-ghost'}" onclick={() => (mode = mode === 'text' ? null : 'text')}>

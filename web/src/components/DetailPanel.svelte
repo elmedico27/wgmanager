@@ -41,6 +41,7 @@
     name;
     confirming = null;
     lastError = null;
+    if (!name) app.openConfig = null;
   });
 
   // Focus moves into the panel when it opens and back to where it was when it closes.
@@ -58,7 +59,10 @@
   });
 
   function close() {
-    leavePanel(() => (app.selected = null));
+    leavePanel(() => {
+      app.openConfig = null;
+      app.selected = null;
+    });
   }
 
   function onkey(e) {
@@ -186,7 +190,7 @@
         {#if !readOnly}
           <section class="flex flex-col gap-3">
             <h3 class="text-sm font-semibold">Connect a device</h3>
-            {#key name}<ConfigView {name} />{/key}
+            {#key name}<ConfigView {name} open={app.openConfig} />{/key}
           </section>
         {/if}
 
