@@ -124,6 +124,7 @@ Shows the state of the server side:
 - **Appearance:** follow your device, light or dark.
 - **Admin password:** enter the current password and a new one. This signs out every other browser. A password needs 12 to 128 characters. The 128 limit is counted in bytes: plain English letters, digits and symbols take one byte each; accented letters, other scripts and emoji take 2 to 4. A password that is too long is refused, never cut off.
 - **SSH connection:** shows the server address, port and account WG Manager uses. To change them, edit `.env` (see [Configuration reference](./configuration)).
+- **Notifications (ntfy):** shows whether ntfy notifications are on and the settings from `.env`, with a **Send test notification** button when enabled. These values are read-only; to change them, edit `.env` and recreate the container (see [Send notifications to ntfy](./configuration#ntfy)).
 - **Server identity:** the pinned fingerprint. Use **Confirm a new server identity…** only after you have deliberately replaced the server's SSH keys.
 - **App key:** the app's public SSH key and the install command, used when you [update](./getting-started#update) the helper.
 

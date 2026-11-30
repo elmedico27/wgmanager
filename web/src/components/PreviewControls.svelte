@@ -33,6 +33,7 @@
         { key: 'serverOffline', label: 'Server offline', reconnect: true, app: true },
         { key: 'sessionExpired', label: 'Session expires', app: true },
         { key: 'updateAvailable', label: 'Update available', reconnect: true, app: true },
+        { key: 'ntfyEnabled', label: 'Notifications (ntfy) on', reconnect: true, app: true },
       ],
     },
     {

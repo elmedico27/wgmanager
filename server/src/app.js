@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { Admin, Sessions, FailureLimiter, csrfMatches, passwordProblem, MAX_PASSWORD_BYTES } from './auth.js';
 import { securityHeaders, noStore, sendJson, parseCookies, readJson, serveUi, serveIndex } from './http.js';
 import { Notes, cleanNote, isPublicKey } from './notes.js';
+import { TEXT } from './notify.js';
 
 export const PROTOCOL = 1;
 const COOKIE = 'wgm_sid';
@@ -29,13 +30,32 @@ const STATUS = {
   hostkey_unconfirmed: 409, hostkey_changed: 502, hostkey_mismatch: 409,
   unauthenticated: 401, bad_login: 401, bad_code: 401, no_password: 409, csrf: 403, rate_limited: 429,
   weak_password: 400, password_too_long: 400, already_set: 409, no_route: 404, server_error: 500,
+  ntfy_failed: 502,
 };
 
 const err = (code, message) => ({ ok: false, error: { code, message } });
 const passwordError = (code) =>
   err(code, code === 'password_too_long' ? `password is longer than ${MAX_PASSWORD_BYTES} bytes` : 'password too short');
 
-export function createApp({ cfg, store, transport, ui = new Map(), log = console.log, now = () => Date.now(), bundledHelper = null, appVersion = null, updates = null, notifier = null }) {
+// Allow-listed ntfy summary for /api/settings; never copies cfg.ntfy directly so
+// tokens and passwords can never reach the browser.
+function ntfySummary(ntfyCfg, updateCheck) {
+  if (!ntfyCfg?.enabled) return { enabled: false };
+  let auth = { type: 'none' };
+  if (ntfyCfg.auth?.type === 'token') auth = { type: 'token' };
+  else if (ntfyCfg.auth?.type === 'basic') auth = { type: 'basic', user: ntfyCfg.auth.user };
+  return {
+    enabled: true,
+    url: ntfyCfg.url,
+    topic: ntfyCfg.topic,
+    secure: Boolean(ntfyCfg.secure),
+    auth,
+    on: { errors: Boolean(ntfyCfg.on?.errors), updates: Boolean(ntfyCfg.on?.updates) },
+    updateCheck: Boolean(updateCheck),
+  };
+}
+
+export function createApp({ cfg, store, transport, ui = new Map(), log = console.log, now = () => Date.now(), bundledHelper = null, appVersion = null, updates = null, notifier = null, ntfy = null }) {
   const admin = new Admin(store, log);
   const sessions = new Sessions(cfg.session, now);
   const limiter = new FailureLimiter({}, now);
@@ -258,8 +278,14 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     if (url === '/api/settings' && method === 'GET') {
       return reply(res, {
         ok: true,
-        data: { ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null },
+        data: { ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck) },
       });
+    }
+
+    if (url === '/api/ntfy/test' && method === 'POST') {
+      if (!ntfy?.enabled) return reply(res, err('invalid_request', 'ntfy is not enabled'));
+      const r = await ntfy.send(TEXT.test);
+      return reply(res, r.ok ? { ok: true, data: { sent: true } } : err('ntfy_failed', r.reason || 'could not send test notification'));
     }
 
     if (url === '/api/hostkey') {

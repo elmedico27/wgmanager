@@ -12,8 +12,9 @@
 // protocol_mismatch, bad_code, weak_password, password_too_long, already_set, no_password, rate_limited,
 // hostkey_unconfirmed, hostkey_changed, hostkey_mismatch, key_refused (server
 // reachable but it refused the app's key), bad_response, csrf, no_route,
-// server_error (the app's own fault, not the helper's `internal`), and on the
-// browser side network (the wgmanager server did not answer).
+// server_error (the app's own fault, not the helper's `internal`), ntfy_failed
+// (could not send a test notification), and on the browser side network (the
+// wgmanager server did not answer).
 //
 // The admin password hash lives in a file on the app's data volume (not in the
 // environment), so it can be set on first run and changed in Settings.
@@ -23,7 +24,8 @@
 //   POST   /api/session  {password}     -> {authenticated}
 //   DELETE /api/session
 //   POST   /api/password {current, password}  change; signs out other sessions
-//   GET    /api/settings                -> {ssh:{host,port,user}, publicKey, allowFrom[], bundledHelper, appVersion, update: {latest}|null}
+//   GET    /api/settings                -> {ssh:{host,port,user}, publicKey, allowFrom[], bundledHelper, appVersion, update: {latest}|null, ntfy: {enabled, url?, topic?, secure?, auth?, on?, updateCheck?}}
+//   POST   /api/ntfy/test               -> {sent: true} (errors: invalid_request when ntfy is off, ntfy_failed when the send fails)
 //   GET    /api/hostkey                 -> {pinned: {fingerprint,type,at}|null, offered: {fingerprint,type}}
 //   POST   /api/hostkey  {fingerprint}  pin the key the server offers now (must match)
 //   DELETE /api/hostkey                 forget the pin; the next connection asks again
@@ -142,6 +144,7 @@ export const api = {
     return r;
   },
   settings: (o) => call('GET', '/api/settings', undefined, o),
+  testNtfy: () => call('POST', '/api/ntfy/test'),
   hostKey: () => call('GET', '/api/hostkey'),
   pinHostKey: (fingerprint) => call('POST', '/api/hostkey', { fingerprint }),
   forgetHostKey: () => call('DELETE', '/api/hostkey'),

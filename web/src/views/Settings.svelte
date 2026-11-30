@@ -35,6 +35,19 @@
   }
 
   let ssh = $derived(app.settings?.ssh);
+  let ntfy = $derived(app.settings?.ntfy);
+  let testingNtfy = $state(false);
+  let ntfyResult = $state(null); // { ok: boolean, text: string } | null
+
+  async function sendTestNtfy() {
+    testingNtfy = true;
+    ntfyResult = null;
+    const r = await api.testNtfy();
+    testingNtfy = false;
+    ntfyResult = r.ok
+      ? { ok: true, text: 'Test notification sent.' }
+      : { ok: false, text: r.error?.message || 'Could not send test notification.' };
+  }
 
   // Server identity (pinned SSH host key)
   let hostKey = $state(null);
@@ -134,6 +147,78 @@
         </tbody>
       </table>
     </div>
+  {/if}
+</section>
+
+<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
+  <h2 class="font-semibold">Notifications (ntfy)</h2>
+  {#if ntfy}
+    {#if !ntfy.enabled}
+      <p class="text-sm text-ink-2">
+        Off. Set <code class="font-mono text-[13px]">NTFY_ENABLE=true</code> and the <code class="font-mono text-[13px]">NTFY_*</code> variables in your <code class="font-mono text-[13px]">.env</code> file to turn notifications on.
+      </p>
+    {:else}
+      {@const auth = ntfy.auth?.type}
+      {@const rows = [
+        { label: 'Status', variable: 'NTFY_ENABLE', value: 'On', mono: true },
+        { label: 'Server', variable: 'NTFY_URL', value: ntfy.url, mono: true, wrap: true },
+        { label: 'Topic', variable: 'NTFY_TOPIC', value: ntfy.topic, mono: true, wrap: true },
+        {
+          label: 'Authentication',
+          variable: auth === 'token' ? 'NTFY_TOKEN' : auth === 'basic' ? 'NTFY_USER' : '—',
+          value: auth === 'token' ? 'Token (set)' : auth === 'basic' ? `${ntfy.auth.user} (password set)` : 'None',
+        },
+        { label: 'Errors', variable: 'NTFY_ON_ERRORS', value: ntfy.on?.errors ? 'On' : 'Off', mono: true },
+        { label: 'Updates', variable: 'NTFY_ON_UPDATES', value: ntfy.on?.updates ? 'On' : 'Off', mono: true },
+      ]}
+      <!-- One list of rows, shown stacked on narrow screens (long URLs would clip a table) and as a table from sm up. -->
+      <dl class="flex flex-col divide-y divide-line text-sm sm:hidden">
+        {#each rows as row}
+          <div class="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
+            <dt class="flex items-baseline justify-between gap-2"><span>{row.label}</span><span class="font-mono text-xs text-ink-3">{row.variable}</span></dt>
+            <dd class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</dd>
+          </div>
+        {/each}
+      </dl>
+
+      <div class="hidden overflow-x-auto sm:block">
+        <table class="w-full text-left text-sm">
+          <thead class="text-xs text-ink-3">
+            <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th></tr>
+          </thead>
+          <tbody>
+            {#each rows as row}
+              <tr class="border-t border-line">
+                <td class="py-2 pr-4">{row.label}</td>
+                <td class="pr-4 font-mono text-[13px]">{row.variable}</td>
+                <td class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-ink-3">These settings are read-only here. To change one, edit <code class="font-mono">.env</code> and recreate the container.</p>
+      {#if !ntfy.secure && ntfy.auth?.type !== 'none'}
+        <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
+          <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
+          <span><code class="font-mono text-[13px]">NTFY_URL</code> uses <code class="font-mono text-[13px]">http://</code>, so the credential is sent without encryption. Acceptable on a network you trust; otherwise use <code class="font-mono text-[13px]">https://</code>.</span>
+        </div>
+      {/if}
+      {#if ntfy.on?.updates && !ntfy.updateCheck}
+        <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
+          <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
+          <span>App update notifications need <code class="font-mono text-[13px]">UPDATE_CHECK=1</code> in <code class="font-mono text-[13px]">.env</code>.</span>
+        </div>
+      {/if}
+      <div class="flex flex-wrap items-center gap-3">
+        <button class="btn btn-ghost" onclick={sendTestNtfy} disabled={testingNtfy}>
+          {testingNtfy ? 'Sending…' : 'Send test notification'}
+        </button>
+        {#if ntfyResult}
+          <span class="text-sm {ntfyResult.ok ? 'text-live-text' : 'text-off'}" role="status">{ntfyResult.text}</span>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </section>
 

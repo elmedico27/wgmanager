@@ -20,6 +20,7 @@ export const appScenarios = {
   serverOffline: false,   // SSH to the host fails (server down, rebooting)
   sessionExpired: false,  // next request finds the session gone
   updateAvailable: false, // a newer release exists (settings.update)
+  ntfyEnabled: false,     // ntfy notifications configured (settings.ntfy)
 };
 
 // Unacknowledged failure warnings, as the backend keeps them in failures.json.
@@ -58,6 +59,7 @@ const settings = {
   // the "Helper out of date" preview switch is on.
   bundledHelper: HELPER_VERSION,
   appVersion: 'demo', // a real image states its git tag (server/src/bundled.js)
+  ntfy: { enabled: false },
 };
 
 const appError = (code, message) => ({ ok: false, error: { code, message } });
@@ -147,7 +149,19 @@ async function route(method, path, body) {
 
   if (path === '/api/settings') {
     // The preview switch shows a made-up newer release.
-    return { ok: true, data: { ...settings, update: appScenarios.updateAvailable ? { latest: '9.9.9' } : null } };
+    return {
+      ok: true,
+      data: {
+        ...settings,
+        update: appScenarios.updateAvailable ? { latest: '9.9.9' } : null,
+        ntfy: appScenarios.ntfyEnabled
+          ? { enabled: true, url: 'https://ntfy.example.com', topic: 'wgmanager', secure: true, auth: { type: 'token' }, on: { errors: true, updates: true }, updateCheck: false }
+          : { enabled: false },
+      },
+    };
+  }
+  if (path === '/api/ntfy/test' && method === 'POST') {
+    return appScenarios.ntfyEnabled ? { ok: true, data: { sent: true } } : appError('invalid_request', 'ntfy is not enabled');
   }
   if (path === '/api/hostkey') {
     const offered = appScenarios.hostKeyChanged ? OTHER_FP : OFFERED_FP;

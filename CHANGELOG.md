@@ -11,6 +11,20 @@ the helper too.
 
 ## [Unreleased]
 
+### Added
+
+- **Clients:** QR code and `.conf` download quick links at the end of each row
+  in the list view (manageable clients only).
+- **Settings:** read-only **Notifications (ntfy)** section showing whether ntfy is
+  on and the settings from `.env`, plus a **Send test notification** button.
+
+### Changed
+
+- **Documentation:** the docs site now uses the app's copper accent colour in light
+  and dark mode, with green tip boxes so they stay distinct from the orange warning
+  boxes.
+- Slightly reorganized `.env.example` file (no new vars).
+
 ## [0.4.0] - 2026-11-28
 
 Ships helper 0.1.5, the same as 0.3.3, so there is no need to rerun the install

@@ -18,7 +18,7 @@ const mock = await import('../../web/src/mock/helper.js');
 
 let ctx;
 
-async function start({ transport, clock, notifier } = {}) {
+async function start({ transport, clock, notifier, env = {}, ntfy = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wgm-'));
   const uiDir = path.join(dir, 'ui');
   fs.mkdirSync(path.join(uiDir, 'assets'), { recursive: true });
@@ -26,13 +26,13 @@ async function start({ transport, clock, notifier } = {}) {
   fs.writeFileSync(path.join(uiDir, 'assets', 'app-abc.js'), 'console.log(1)');
   fs.writeFileSync(path.join(uiDir, 'manifest.webmanifest'), '{"name":"t"}');
   fs.writeFileSync(path.join(dir, 'secret.txt'), 'nope');
-  const cfg = loadConfig({ DATA_DIR: path.join(dir, 'data'), UI_DIR: uiDir, HELPER_MODE: 'mock' });
+  const cfg = loadConfig({ DATA_DIR: path.join(dir, 'data'), UI_DIR: uiDir, HELPER_MODE: 'mock', ...env });
   const store = new Store(cfg.dataDir);
   store.init();
   const logs = [];
   const t = { now: Date.parse('2026-10-22T12:00:00Z') };
   const tr = transport ?? new MockTransport(cfg, mock, { delayMs: 0 });
-  const app = createApp({ cfg, store, transport: tr, ui: loadUi(uiDir), log: (l) => logs.push(l), now: clock ?? (() => t.now), bundledHelper: '0.1.4', appVersion: '0.3.0', updates: { get: () => updateNotice }, notifier });
+  const app = createApp({ cfg, store, transport: tr, ui: loadUi(uiDir), log: (l) => logs.push(l), now: clock ?? (() => t.now), bundledHelper: '0.1.4', appVersion: '0.3.0', updates: { get: () => updateNotice }, notifier, ntfy });
   app.admin.announceSetupCode();
   const server = http.createServer(app.handle);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -416,10 +416,82 @@ test('settings show the SSH target and the public key', async () => {
   assert.equal(r.json.data.bundledHelper, '0.1.4');
   assert.equal(r.json.data.appVersion, '0.3.0');
   assert.equal(r.json.data.update, null);
+  assert.deepEqual(r.json.data.ntfy, { enabled: false });
   updateNotice = { latest: '0.3.1' };
   const r2 = await cl.req('GET', '/api/settings');
   assert.deepEqual(r2.json.data.update, { latest: '0.3.1' });
   updateNotice = null;
+});
+
+test('settings expose allow-listed ntfy fields without secrets', async () => {
+  const c1 = await start({
+    env: { NTFY_ENABLE: 'true', NTFY_URL: 'https://ntfy.example.com', NTFY_TOPIC: 'homelab', NTFY_TOKEN: 'tk_secret', NTFY_ON_UPDATES: 'false', UPDATE_CHECK: '1' },
+  });
+  try {
+    const cl = await signedIn(c1);
+    const r = await cl.req('GET', '/api/settings');
+    assert.deepEqual(r.json.data.ntfy, {
+      enabled: true,
+      url: 'https://ntfy.example.com',
+      topic: 'homelab',
+      secure: true,
+      auth: { type: 'token' },
+      on: { errors: true, updates: false },
+      updateCheck: true,
+    });
+    assert.equal(JSON.stringify(r.json.data.ntfy).includes('tk_secret'), false);
+  } finally {
+    c1.server.close();
+  }
+
+  const c2 = await start({
+    env: { NTFY_ENABLE: 'true', NTFY_URL: 'http://127.0.0.1:2586', NTFY_TOPIC: 'alerts', NTFY_USER: 'wgmanager', NTFY_PASSWORD: 'pw_secret' },
+  });
+  try {
+    const cl = await signedIn(c2);
+    const r = await cl.req('GET', '/api/settings');
+    assert.deepEqual(r.json.data.ntfy, {
+      enabled: true,
+      url: 'http://127.0.0.1:2586',
+      topic: 'alerts',
+      secure: false,
+      auth: { type: 'basic', user: 'wgmanager' },
+      on: { errors: true, updates: true },
+      updateCheck: false,
+    });
+    assert.equal(JSON.stringify(r.json.data.ntfy).includes('pw_secret'), false);
+  } finally {
+    c2.server.close();
+  }
+});
+
+test('POST /api/ntfy/test sends a test notification when enabled', async () => {
+  const clOff = await signedIn();
+  const off = await clOff.req('POST', '/api/ntfy/test');
+  assert.equal(off.res.status, 400);
+  assert.equal(off.json.error.code, 'invalid_request');
+
+  let sentText = null;
+  let nextResult = { ok: true };
+  const c = await start({
+    env: { NTFY_ENABLE: 'true', NTFY_URL: 'https://ntfy.example.com', NTFY_TOPIC: 'homelab' },
+    ntfy: { enabled: true, send: async (text) => { sentText = text; return nextResult; } },
+  });
+  try {
+    const cl = await signedIn(c);
+    const ok = await cl.req('POST', '/api/ntfy/test');
+    assert.equal(ok.res.status, 200);
+    assert.deepEqual(ok.json, { ok: true, data: { sent: true } });
+    assert.match(sentText, /test notification/i);
+
+    nextResult = { ok: false, reason: 'ntfy answered 403' };
+    const fail = await cl.req('POST', '/api/ntfy/test');
+    assert.equal(fail.res.status, 502);
+    assert.equal(fail.json.error.code, 'ntfy_failed');
+    assert.equal(fail.json.error.message, 'ntfy answered 403');
+  } finally {
+    c.server.close();
+  }
 });
 
 test('bundled helper version is read from the helper file', () => {

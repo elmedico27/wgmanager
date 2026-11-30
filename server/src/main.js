@@ -78,7 +78,7 @@ console.log(
     : `wgmanager: update check off (${cfg.updateCheck ? 'not a release build' : 'UPDATE_CHECK=1 turns it on'})`,
 );
 
-const app = createApp({ cfg, store, transport, ui, bundledHelper, appVersion, updates, notifier });
+const app = createApp({ cfg, store, transport, ui, bundledHelper, appVersion, updates, notifier, ntfy });
 // The web UI notices a host problem or an outdated helper by polling; this does the
 // same for ntfy while no browser is open (monitor.js). Only when ntfy wants it.
 // Without a bundled helper version there is nothing to compare, so updates alone don't need it.

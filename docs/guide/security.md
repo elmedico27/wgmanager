@@ -31,6 +31,7 @@ What WG Manager does to protect your server, and what it logs.
 
 - Off by default. With `NTFY_ENABLE` off, WG Manager makes no connection to any ntfy server.
 - If you turn it on, WG Manager sends short, generic messages to the ntfy server at `NTFY_URL`: that a change may be incomplete, that your VPN server can't be reached or its setup has a problem, or that a release number is available. They never contain client names, keys, addresses or config text.
+- The **Send test notification** button in Settings sends one such message, with fixed text, to the same address. Nothing is sent unless you press it.
 - With an `https://` address the certificate is checked. With `http://` the messages and the token travel unencrypted, which suits a ntfy on a network you trust; WG Manager logs a warning at start when the address is `http://` and a token or password is set.
 - To notice server problems while no browser is open, WG Manager checks your server about once a minute with the same two read-only requests the web UI makes (`version` and `list`; the helper does not log them). Nothing is checked if `NTFY_ENABLE` is off.
 - Redirects are not followed, so a redirect can't send the token to another host.
