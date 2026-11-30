@@ -16,7 +16,10 @@ the helper too.
 - **Clients:** QR code and `.conf` download quick links at the end of each row
   in the list view (manageable clients only).
 - **Settings:** read-only **Notifications (ntfy)** section showing whether ntfy is
-  on and the settings from `.env`, plus a **Send test notification** button.
+  on and the settings from `.env`, plus a **Send test notification** button. It warns
+  when a token or password would be sent over `http://`, or when update notifications
+  are on but `UPDATE_CHECK` is off. You can dismiss the `http://` warning; the choice
+  is saved in your browser for that address only.
 
 ### Changed
 

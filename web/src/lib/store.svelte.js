@@ -49,6 +49,7 @@ export const app = $state({
   sort: { ...DEFAULT_SORT }, // shared by list and cards; see lib/sort.js
   theme: 'system', // system | light | dark
   updateSeen: '', // newest release number whose Host-page notice was seen (localStorage)
+  ntfyHttpDismissed: '', // NTFY_URL whose "credential over http" warning was dismissed (localStorage)
 });
 
 // The page comes from the address, so links, bookmarks and refreshes land where they point.
@@ -64,11 +65,12 @@ try {
   if (['system', 'light', 'dark'].includes(saved.theme)) app.theme = saved.theme;
   if (validSort(saved.sort)) app.sort = { key: saved.sort.key, dir: saved.sort.dir };
   if (typeof saved.updateSeen === 'string' && /^[0-9.]{0,20}$/.test(saved.updateSeen)) app.updateSeen = saved.updateSeen;
+  if (typeof saved.ntfyHttpDismissed === 'string' && saved.ntfyHttpDismissed.length <= 2048) app.ntfyHttpDismissed = saved.ntfyHttpDismissed;
 } catch {}
 
 export function savePrefs() {
   try {
-    localStorage.setItem('wgm-ui', JSON.stringify({ layout: app.layout, theme: app.theme, sort: app.sort, updateSeen: app.updateSeen }));
+    localStorage.setItem('wgm-ui', JSON.stringify({ layout: app.layout, theme: app.theme, sort: app.sort, updateSeen: app.updateSeen, ntfyHttpDismissed: app.ntfyHttpDismissed }));
   } catch {}
 }
 

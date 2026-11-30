@@ -39,6 +39,12 @@
   let testingNtfy = $state(false);
   let ntfyResult = $state(null); // { ok: boolean, text: string } | null
 
+  // Remembered in this browser for this NTFY_URL only; a different address shows the warning again.
+  function dismissNtfyHttp() {
+    app.ntfyHttpDismissed = ntfy.url;
+    savePrefs();
+  }
+
   async function sendTestNtfy() {
     testingNtfy = true;
     ntfyResult = null;
@@ -198,10 +204,13 @@
         </table>
       </div>
       <p class="text-xs text-ink-3">These settings are read-only here. To change one, edit <code class="font-mono">.env</code> and recreate the container.</p>
-      {#if !ntfy.secure && ntfy.auth?.type !== 'none'}
+      {#if !ntfy.secure && ntfy.auth?.type !== 'none' && app.ntfyHttpDismissed !== ntfy.url}
         <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
           <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
-          <span><code class="font-mono text-[13px]">NTFY_URL</code> uses <code class="font-mono text-[13px]">http://</code>, so the credential is sent without encryption. Acceptable on a network you trust; otherwise use <code class="font-mono text-[13px]">https://</code>.</span>
+          <span class="flex-1"><code class="font-mono text-[13px]">NTFY_URL</code> uses <code class="font-mono text-[13px]">http://</code>, so the credential is sent without encryption. Acceptable on a network you trust; otherwise use <code class="font-mono text-[13px]">https://</code>.</span>
+          <button class="-m-1 h-fit shrink-0 rounded p-1 text-ink-3 hover:text-ink" aria-label="Dismiss this warning for this address" title="Dismiss (this browser, this address)" onclick={dismissNtfyHttp}>
+            <Icon name="x" size={16} />
+          </button>
         </div>
       {/if}
       {#if ntfy.on?.updates && !ntfy.updateCheck}
