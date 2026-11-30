@@ -1,3 +1,32 @@
+/* Brand palette: match the app's copper accent (#9a4417 light, #f0a46f dark)
+   while keeping >=4.5:1 contrast on text, links, and brand buttons. */
+:root {
+  --vp-c-brand-1: #9a4417;
+  --vp-c-brand-2: #b0511e;
+  --vp-c-brand-3: #9a4417;
+  --vp-c-brand-soft: rgb(154 68 23 / 0.14);
+  /* Tip blocks get their own green so they don't look like the yellow warning
+     blocks next to the copper brand. */
+  --vp-c-tip-1: #1f6a48;
+  --vp-c-tip-2: #17563a;
+  --vp-c-tip-3: #1f6a48;
+  --vp-c-tip-soft: rgb(16 185 129 / 0.14);
+}
+
+.dark {
+  --vp-c-brand-1: #f0a46f;
+  --vp-c-brand-2: #f4b78c;
+  --vp-c-brand-3: #f0a46f;
+  --vp-c-brand-soft: rgb(240 164 111 / 0.16);
+  --vp-c-tip-1: #7fcfa4;
+  --vp-c-tip-2: #9bdcb8;
+  --vp-c-tip-3: #7fcfa4;
+  --vp-c-tip-soft: rgb(16 185 129 / 0.16);
+  --vp-button-brand-text: #2a1205;
+  --vp-button-brand-hover-text: #2a1205;
+  --vp-button-brand-active-text: #2a1205;
+}
+
 /* Home page: show the hero screenshot large. The default theme sizes the hero
    image for a logo (a square of at most 20rem with a round glow behind it). */
 .VPHero.has-image .image {
