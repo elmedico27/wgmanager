@@ -27,7 +27,8 @@ export default defineConfig({
         items: [
           { text: 'Getting started', link: '/guide/getting-started' },
           { text: 'Web interface', link: '/guide/web-interface' },
-          { text: 'Configuration', link: '/guide/configuration' }
+          { text: 'Configuration', link: '/guide/configuration' },
+          { text: 'Single sign-on', link: '/guide/single-sign-on' }
         ]
       },
       {

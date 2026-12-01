@@ -21,6 +21,8 @@ export const appScenarios = {
   sessionExpired: false,  // next request finds the session gone
   updateAvailable: false, // a newer release exists (settings.update)
   ntfyEnabled: false,     // ntfy notifications configured (settings.ntfy)
+  ssoConfigured: false,   // OIDC_* set (settings.sso)
+  ssoLinked: false,       // an account is linked, so the sign-in page offers it
 };
 
 // Unacknowledged failure warnings, as the backend keeps them in failures.json.
@@ -130,7 +132,7 @@ async function route(method, path, body) {
 
   if (path === '/api/session') {
     if (method === 'GET') {
-      return { ok: true, data: { authenticated: authenticated && !appScenarios.noPassword, passwordSet: !appScenarios.noPassword, hint: PREVIEW_PASSWORD_HINT } };
+      return { ok: true, data: { authenticated: authenticated && !appScenarios.noPassword, passwordSet: !appScenarios.noPassword, hint: PREVIEW_PASSWORD_HINT, sso: appScenarios.ssoConfigured && appScenarios.ssoLinked ? { label: 'SSO' } : null } };
     }
     if (method === 'POST') {
       if (appScenarios.noPassword) return appError('no_password', 'no password is set; use the setup code');
@@ -144,8 +146,21 @@ async function route(method, path, body) {
       return { ok: true, data: { authenticated } };
     }
   }
+  // The real server sends the browser to the provider and back; the mock signs in at once.
+  if (path === '/api/sso/signin' && method === 'POST') {
+    if (!appScenarios.ssoConfigured) return appError('sso_off', 'single sign-on is not set up');
+    if (!appScenarios.ssoLinked) return appError('sso_not_linked', 'no account is linked');
+    authenticated = true;
+    appScenarios.sessionExpired = false;
+    return { ok: true, data: { url: null } };
+  }
   if (appScenarios.sessionExpired) authenticated = false;
   if (!authenticated) return appError('unauthenticated', 'sign in first');
+  if (path === '/api/sso/link') {
+    if (!appScenarios.ssoConfigured) return appError('sso_off', 'single sign-on is not set up');
+    appScenarios.ssoLinked = method === 'POST';
+    return { ok: true, data: method === 'POST' ? { url: null } : { linked: false, otherSessionsSignedOut: true } };
+  }
 
   if (path === '/api/settings') {
     // The preview switch shows a made-up newer release.
@@ -156,6 +171,9 @@ async function route(method, path, body) {
         update: appScenarios.updateAvailable ? { latest: '9.9.9' } : null,
         ntfy: appScenarios.ntfyEnabled
           ? { enabled: true, url: 'https://ntfy.example.com', topic: 'wgmanager', secure: true, auth: { type: 'token' }, on: { errors: true, updates: true }, updateCheck: false }
+          : { enabled: false },
+        sso: appScenarios.ssoConfigured
+          ? { enabled: true, label: 'SSO', issuer: 'https://auth.example.com', redirectUri: 'https://wgmanager.example.com/auth/oidc/callback', linked: appScenarios.ssoLinked ? { iss: 'https://auth.example.com', linkedAt: '2026-11-30T21:00:00.000Z' } : null }
           : { enabled: false },
       },
     };

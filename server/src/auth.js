@@ -82,6 +82,7 @@ export class Admin {
         try {
           record = this.store.readJson('admin.json');
           if (!record || typeof record.hash !== 'string' || typeof record.generation !== 'string') throw new Error('incomplete');
+          if (record.oidc !== undefined && !validLink(record.oidc)) throw new Error('bad oidc link');
         } catch {
           // Locked rather than open: nobody can sign in until the reset
           // command writes a fresh setup code.
@@ -128,8 +129,11 @@ export class Admin {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
-  async setPassword(password) {
+  /** `keepLink`: a password change keeps the single sign-on link; first setup has none. */
+  async setPassword(password, { keepLink = false } = {}) {
+    const old = keepLink ? this.record() : null;
     const rec = await hashPassword(password);
+    if (old && !old.broken && old.oidc) rec.oidc = old.oidc;
     // Random, not a counter: after a reset and a new setup, sessions from before
     // the reset must not become valid again.
     rec.generation = crypto.randomBytes(12).toString('hex');
@@ -145,6 +149,32 @@ export class Admin {
     return verifyPassword(password, rec);
   }
 
+  /** The linked single sign-on account { iss, sub, linkedAt }, or null. */
+  link() {
+    const rec = this.record();
+    return rec && !rec.broken && rec.oidc ? rec.oidc : null;
+  }
+
+  /** Link a provider account. Sessions stay valid: nobody new can sign in until they use it. */
+  setLink(iss, sub) {
+    const rec = this.record();
+    if (!rec || rec.broken) throw new Error('no admin record');
+    const oidc = { iss, sub, linkedAt: new Date().toISOString() };
+    if (!validLink(oidc)) throw new Error('invalid issuer or subject');
+    this.store.writeJson('admin.json', { ...rec, oidc });
+    return oidc;
+  }
+
+  /** Remove the link and start a new generation, so every session ends (app.js keeps the caller's). */
+  removeLink() {
+    const rec = this.record();
+    if (!rec || rec.broken) throw new Error('no admin record');
+    const { oidc, ...rest } = rec;
+    rest.generation = crypto.randomBytes(12).toString('hex');
+    this.store.writeJson('admin.json', rest);
+    return rest;
+  }
+
   /** Used by the reset CLI: forget the password and issue a new setup code. */
   reset() {
     this.store.remove('admin.json');
@@ -152,6 +182,11 @@ export class Admin {
     this.store.write('setup-code', code + '\n');
     return code;
   }
+}
+
+// OIDC Core: `sub` is at most 255 ASCII characters, unique within its issuer.
+function validLink(o) {
+  return !!o && typeof o.iss === 'string' && o.iss.length <= 2048 && typeof o.sub === 'string' && /^[\x20-\x7e]{1,255}$/.test(o.sub);
 }
 
 export function newSetupCode() {

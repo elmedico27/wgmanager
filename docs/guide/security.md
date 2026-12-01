@@ -17,11 +17,12 @@ What WG Manager does to protect your server, and what it logs.
 - Passwords must be 12 to 128 characters. The maximum is counted in UTF-8 bytes and checked before any hashing. A password that is too long is refused, never shortened.
 - Sign-in, setup and password changes are rate limited.
 - Sessions live in memory, so a restart signs everyone out. They end after 6 hours idle or 7 days in total, and are protected against cross-site requests.
+- [Single sign-on](#single-sign-on), if you set it up, is an extra way in. The password always keeps working.
 
 ## Update check {#update-check}
 
-- Off by default. With it off (and [notifications](#notifications) off), the container makes no connection other than SSH to your server.
-- If you turn it on, then once at start and every 12 hours WG Manager asks GitHub (`api.github.com`) for the latest release of WG Manager. Besides SSH to your server and, if you turn them on, notifications, this is the only connection the container makes.
+- Off by default. With it off (and [notifications](#notifications) and [single sign-on](#single-sign-on) off), the container makes no connection other than SSH to your server.
+- If you turn it on, then once at start and every 12 hours WG Manager asks GitHub (`api.github.com`) for the latest release of WG Manager. Besides SSH to your server and, if you turn them on, notifications and single sign-on, this is the only connection the container makes.
 - The request carries no information about you or your server, only a `User-Agent` with the app's own version. GitHub sees the container's public IP address, as with any web request.
 - Only a higher release number is used. Nothing is downloaded, installed or written to disk. If GitHub can't be reached, the notice simply doesn't appear.
 - Only release images check. An `edge` image or one you built yourself doesn't contact GitHub at all.
@@ -38,6 +39,20 @@ What WG Manager does to protect your server, and what it logs.
 - A failed send never affects changes to your server. It is logged once, without the address or the token.
 - The token or password is stored in `.env` next to `compose.yaml`, like your other settings, and anyone who can read that file or inspect the container can read it. Use a ntfy user that can only publish to the one topic, so a leaked token can't read your messages.
 - See [Send notifications to ntfy](./configuration#ntfy).
+
+## Single sign-on {#single-sign-on}
+
+- Off by default. With `OIDC_ISSUER` unset, WG Manager never contacts a sign-in provider.
+- If you set it up, WG Manager talks to your provider only during a sign-in or a link: it reads the provider's public settings (`/.well-known/openid-configuration`, at most once an hour) and its public signing keys, and exchanges the one-time code for an ID token. Nothing is sent while nobody signs in.
+- Only one account can sign in this way: the one you linked in **Settings › Authentication** while signed in with the password. WG Manager compares the provider's address and the account's id (`iss` and `sub`) with the linked ones. Any other account at the same provider is refused and counts as a failed sign-in, under the same limit as wrong passwords. Restricting the client to your account at the provider as well is a good idea.
+- It follows the OpenID Connect standard: authorization code flow with PKCE (S256), `state` and `nonce`, and the provider's `iss` answer when it offers one. The ID token's issuer, audience, expiry and nonce are checked, and so is its signature against the provider's published keys.
+- WG Manager asks only for the `openid` scope. It stores the provider's address, the account's id and when it was linked, in `admin.json` in the data volume. It keeps no tokens, email address or name.
+- A sign-in in progress is tied to the browser that started it by a cookie that lasts 10 minutes and is sent only to the callback address. It can be used once.
+- The callback address comes from `OIDC_REDIRECT_URI`, never from request headers, so a forged `Host` header can't redirect a sign-in elsewhere.
+- Unlinking signs out every other browser. Changing the password keeps the link. `reset-password` removes it along with the password.
+- Signing out of WG Manager doesn't sign you out of the provider.
+- The client secret is stored in `.env` next to `compose.yaml`, like your other settings.
+- Tested with Pocket ID only. Other providers that follow the standard should work.
 
 ## Client configs
 

@@ -175,6 +175,9 @@ export function errorText(err) {
     case 'no_route': return 'WG Manager did not recognise that request. Reload the page; the app may have been updated.';
     case 'hostkey_changed': return "The server's SSH identity is not the one you confirmed, so wgmanager stopped talking to it. If you rebuilt the server or regenerated its SSH keys, confirm the new identity in Settings › Server. If not, something else may be answering in its place.";
     case 'hostkey_unconfirmed': return "Confirm the server's identity first.";
+    case 'sso_off': return 'Single sign-on is not set up on this server.';
+    case 'sso_not_linked': return 'No single sign-on account is linked yet. Sign in with the password, then link one in Settings › Authentication.';
+    case 'sso_unavailable': return 'The sign-in provider did not answer. Try again later, or sign in with the password.';
     case 'hostkey_mismatch': return 'The server presented a different key while you were confirming. Test the connection again.';
     case 'protocol_mismatch': return 'The helper on the host speaks a different protocol version. Update wgmanager or the helper so they match.';
     case 'network': return 'The wgmanager server did not answer.';

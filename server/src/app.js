@@ -8,6 +8,7 @@ import { Admin, Sessions, FailureLimiter, csrfMatches, passwordProblem, MAX_PASS
 import { securityHeaders, noStore, sendJson, parseCookies, readJson, serveUi, serveIndex } from './http.js';
 import { Notes, cleanNote, isPublicKey } from './notes.js';
 import { TEXT } from './notify.js';
+import { CALLBACK_PATH, BIND_COOKIE } from './oidc.js';
 
 export const PROTOCOL = 1;
 const COOKIE = 'wgm_sid';
@@ -30,7 +31,7 @@ const STATUS = {
   hostkey_unconfirmed: 409, hostkey_changed: 502, hostkey_mismatch: 409,
   unauthenticated: 401, bad_login: 401, bad_code: 401, no_password: 409, csrf: 403, rate_limited: 429,
   weak_password: 400, password_too_long: 400, already_set: 409, no_route: 404, server_error: 500,
-  ntfy_failed: 502,
+  ntfy_failed: 502, sso_off: 400, sso_not_linked: 409, sso_unavailable: 502,
 };
 
 const err = (code, message) => ({ ok: false, error: { code, message } });
@@ -55,7 +56,7 @@ function ntfySummary(ntfyCfg, updateCheck) {
   };
 }
 
-export function createApp({ cfg, store, transport, ui = new Map(), log = console.log, now = () => Date.now(), bundledHelper = null, appVersion = null, updates = null, notifier = null, ntfy = null }) {
+export function createApp({ cfg, store, transport, ui = new Map(), log = console.log, now = () => Date.now(), bundledHelper = null, appVersion = null, updates = null, notifier = null, ntfy = null, oidc = { enabled: false } }) {
   const admin = new Admin(store, log);
   const sessions = new Sessions(cfg.session, now);
   const limiter = new FailureLimiter({}, now);
@@ -79,10 +80,28 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     return cfg.trustProxy && (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
   }
 
-  function setCookie(req, res, value, maxAgeSec) {
-    const parts = [`${COOKIE}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSec}`];
+  function addCookie(req, res, parts) {
     if (isHttps(req)) parts.push('Secure');
-    res.setHeader('Set-Cookie', parts.join('; '));
+    const prev = res.getHeader('Set-Cookie');
+    res.setHeader('Set-Cookie', [...(Array.isArray(prev) ? prev : prev ? [prev] : []), parts.join('; ')]);
+  }
+
+  function setCookie(req, res, value, maxAgeSec) {
+    addCookie(req, res, [`${COOKIE}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAgeSec}`]);
+  }
+
+  // Ties a single sign-on attempt to the browser that started it (oidc.js). Lax,
+  // not Strict: it must come back on the provider's cross-site redirect. Only
+  // sent to the callback path, and only for 10 minutes.
+  function setBindCookie(req, res, value, maxAgeSec) {
+    addCookie(req, res, [`${BIND_COOKIE}=${value}`, `Path=${CALLBACK_PATH}`, 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`]);
+  }
+
+  /** What the browser may know about single sign-on. Never the account id. */
+  function ssoSummary() {
+    if (!oidc.enabled) return { enabled: false };
+    const link = admin.link();
+    return { enabled: true, label: oidc.label, issuer: oidc.issuer, redirectUri: oidc.redirectUri, linked: link ? { iss: link.iss, linkedAt: link.linkedAt } : null };
   }
 
   function currentSession(req) {
@@ -206,7 +225,8 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     if (url === '/api/session' && method === 'GET') {
       return reply(res, {
         ok: true,
-        data: { authenticated: !!session, passwordSet: admin.isSet(), csrf: session?.csrf ?? null },
+        // sso: the sign-in page's button, shown only once an account is linked.
+        data: { authenticated: !!session, passwordSet: admin.isSet(), csrf: session?.csrf ?? null, sso: oidc.enabled && admin.link() ? { label: oidc.label } : null },
       });
     }
 
@@ -248,6 +268,17 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
       return reply(res, { ok: true, data: { authenticated: true, csrf: session.csrf } });
     }
 
+    if (url === '/api/sso/signin' && method === 'POST') {
+      await readJson(req); // JSON only, like every other change
+      if (!oidc.enabled) return reply(res, err('sso_off', 'single sign-on is not set up'));
+      if (limiter.blocked(ip)) return reply(res, err('rate_limited', 'too many attempts'));
+      if (!admin.link()) return reply(res, err('sso_not_linked', 'no single sign-on account is linked; sign in with the password and link one in Settings'));
+      const r = await oidc.start('signin');
+      if (!r.ok) return reply(res, err('sso_unavailable', 'the sign-in provider is not reachable'));
+      setBindCookie(req, res, r.bind, 600);
+      return reply(res, { ok: true, data: { url: r.url } });
+    }
+
     // Everything below needs a session.
     if (!session) return reply(res, err('unauthenticated', 'sign in first'));
     if (method !== 'GET' && method !== 'HEAD' && !csrfMatches(session, req.headers['x-csrf-token'])) {
@@ -269,7 +300,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
       }
       const pwProblem = passwordProblem(body.password);
       if (pwProblem) return reply(res, passwordError(pwProblem));
-      const rec = await admin.setPassword(body.password);
+      const rec = await admin.setPassword(body.password, { keepLink: true });
       sessions.keepOnly(session.id, rec.generation);
       log('wgmanager: admin password changed; other sessions signed out');
       return reply(res, { ok: true, data: { changed: true, otherSessionsSignedOut: true } });
@@ -278,8 +309,24 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     if (url === '/api/settings' && method === 'GET') {
       return reply(res, {
         ok: true,
-        data: { ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck) },
+        data: { ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck), sso: ssoSummary() },
       });
+    }
+
+    if (url === '/api/sso/link' && method === 'POST') {
+      if (!oidc.enabled) return reply(res, err('sso_off', 'single sign-on is not set up'));
+      const r = await oidc.start('link', session.id);
+      if (!r.ok) return reply(res, err('sso_unavailable', 'the sign-in provider is not reachable'));
+      setBindCookie(req, res, r.bind, 600);
+      return reply(res, { ok: true, data: { url: r.url } });
+    }
+
+    if (url === '/api/sso/link' && method === 'DELETE') {
+      if (!admin.link()) return reply(res, { ok: true, data: { linked: false } });
+      const rec = admin.removeLink();
+      sessions.keepOnly(session.id, rec.generation);
+      log('wgmanager: sso: account unlinked; other sessions signed out');
+      return reply(res, { ok: true, data: { linked: false, otherSessionsSignedOut: true } });
     }
 
     if (url === '/api/ntfy/test' && method === 'POST') {
@@ -375,6 +422,54 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     return reply(res, err('no_route', 'no such route'));
   }
 
+  // --- single sign-on callback ----------------------------------------------------------
+  // The provider sends the browser here. Every outcome is a redirect back into
+  // the app with a short ?sso= code the UI explains; the details go to the log.
+
+  function redirect(res, location) {
+    noStore(res);
+    res.statusCode = 303;
+    res.setHeader('Location', location);
+    res.end();
+  }
+
+  async function handleCallback(req, res) {
+    const ip = clientIp(req);
+    setBindCookie(req, res, '', 0); // single use
+    if (!oidc.enabled) return redirect(res, '/?sso=off');
+    if (limiter.blocked(ip)) return redirect(res, '/?sso=rate_limited');
+    const params = new URL(req.url, 'http://callback').searchParams;
+    const r = await oidc.finish(params, parseCookies(req.headers.cookie)[BIND_COOKIE]);
+    if (!r.ok) {
+      if (r.mode !== 'link') limiter.fail(ip);
+      log(`wgmanager: sso: ${r.mode === 'link' ? 'link' : 'sign-in'} failed from ${ip}: ${r.reason}`);
+      return redirect(res, r.mode === 'link' ? '/settings?sso=link_failed' : '/?sso=failed');
+    }
+
+    const rec = admin.record();
+    if (r.mode === 'link') {
+      // The session that pressed Link must still be signed in.
+      if (!rec || rec.broken || !sessions.get(r.linkSession, rec.generation, false)) {
+        log(`wgmanager: sso: link refused from ${ip}: the session that started it has ended`);
+        return redirect(res, '/settings?sso=link_failed');
+      }
+      admin.setLink(r.iss, r.sub);
+      log(`wgmanager: sso: linked an account at ${r.iss}`);
+      return redirect(res, '/settings?sso=linked');
+    }
+
+    const link = admin.link();
+    if (!link || link.iss !== r.iss || link.sub !== r.sub) {
+      limiter.fail(ip);
+      log(`wgmanager: sso: sign-in refused from ${ip}: that account is not the linked one`);
+      return redirect(res, '/?sso=not_linked');
+    }
+    limiter.succeed(ip);
+    startSession(req, res);
+    log(`wgmanager: sso: signed in from ${ip}`);
+    return redirect(res, '/');
+  }
+
   // --- entry point --------------------------------------------------------------------
 
   async function handle(req, res) {
@@ -382,6 +477,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     const url = req.url.split('?')[0];
     try {
       if (url.startsWith('/api/')) return await handleApi(req, res, url);
+      if (url === CALLBACK_PATH && req.method === 'GET') return await handleCallback(req, res);
       if ((req.method === 'GET' || req.method === 'HEAD') && (serveUi(ui, req, res) || serveIndex(ui, req, res))) return;
       res.statusCode = 404;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');

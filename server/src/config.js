@@ -92,6 +92,50 @@ function ntfy(env) {
   return { enabled: true, url, topic, secure: u.protocol === 'https:', auth, on };
 }
 
+// Sign-in through an OpenID Connect provider (oidc.js). Off unless OIDC_ISSUER is
+// set. Error messages never repeat a value (a pasted secret may be in it).
+function oidc(env) {
+  const get = (name) => (env[name] ?? '').trim();
+  const rawIssuer = get('OIDC_ISSUER');
+  if (!rawIssuer) return { enabled: false };
+  let iss;
+  try {
+    iss = new URL(rawIssuer);
+  } catch {
+    throw new Error('OIDC_ISSUER must be the provider\'s issuer address, such as https://auth.example.com');
+  }
+  // https only: the sign-in rests on TLS to the provider (oidc.js), and providers
+  // that offer passkeys need it anyway.
+  if (iss.protocol !== 'https:') throw new Error('OIDC_ISSUER must start with https://');
+  if (iss.username || iss.password || iss.search || iss.hash) throw new Error('OIDC_ISSUER must not contain a user name, password, query (?) or fragment (#)');
+
+  const clientId = get('OIDC_CLIENT_ID');
+  if (!clientId) throw new Error('OIDC_CLIENT_ID is required when OIDC_ISSUER is set');
+  if (!SECRET_RE.test(clientId)) throw new Error('OIDC_CLIENT_ID must be printable characters with no spaces');
+  const clientSecret = get('OIDC_CLIENT_SECRET');
+  if (clientSecret && !SECRET_RE.test(clientSecret)) throw new Error('OIDC_CLIENT_SECRET must be one word of printable characters, with no spaces');
+
+  // Given explicitly rather than worked out from request headers, so a proxy
+  // or a forged Host header cannot change where the provider sends the browser.
+  const rawRedirect = get('OIDC_REDIRECT_URI');
+  if (!rawRedirect) throw new Error('OIDC_REDIRECT_URI is required when OIDC_ISSUER is set (for example https://wgmanager.example.com/auth/oidc/callback)');
+  let r;
+  try {
+    r = new URL(rawRedirect);
+  } catch {
+    throw new Error('OIDC_REDIRECT_URI must be a full address ending in /auth/oidc/callback');
+  }
+  if (!['https:', 'http:'].includes(r.protocol) || r.pathname !== '/auth/oidc/callback' || r.search || r.hash || r.username || r.password) {
+    throw new Error('OIDC_REDIRECT_URI must be a full address ending in /auth/oidc/callback, with nothing after it');
+  }
+
+  // Only the button's wording: "Sign in with <label>".
+  const label = get('OIDC_DISPLAY_NAME') || 'SSO';
+  if (!/^[\p{L}\p{N} ._'-]{1,40}$/u.test(label)) throw new Error('OIDC_DISPLAY_NAME may have letters, digits, spaces and . _ \' - (up to 40 characters)');
+
+  return { enabled: true, issuer: rawIssuer, clientId, clientSecret: clientSecret || null, redirectUri: r.href, label };
+}
+
 export function loadConfig(env = process.env) {
   const cfg = {
     // Inside the container the app always listens on this port; WEB_PORT and
@@ -120,6 +164,7 @@ export function loadConfig(env = process.env) {
     // (besides SSH to the server) that the user has not asked for.
     updateCheck: bool('UPDATE_CHECK', env.UPDATE_CHECK, false),
     ntfy: ntfy(env),
+    oidc: oidc(env),
     timeouts: { readMs: 20000, mutationMs: 60000, connectSec: 10 },
     session: { idleMs: 6 * 3600 * 1000, absoluteMs: 7 * 24 * 3600 * 1000 },
   };

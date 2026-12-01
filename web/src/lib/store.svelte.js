@@ -13,7 +13,7 @@
 //             last known data; polling keeps checking and recovers on its own.
 import { api, onUnauthenticated } from './api.js';
 import { DEFAULT_SORT, validSort } from './sort.js';
-import { currentRoute } from './routes.js';
+import { currentRoute, USE_ADDRESS } from './routes.js';
 
 export const PROTOCOL = 1;
 const REFRESH_MS = 15000;
@@ -52,7 +52,32 @@ export const app = $state({
   ntfyHttpDismissed: '', // NTFY_URL whose "credential over http" warning was dismissed (localStorage)
   settingsOpen: { auth: false, server: false, notifications: false }, // Settings groups the admin left open (localStorage)
   settingsFocus: null, // one-shot: Settings group to open on the next visit (e.g. 'server' from a host-problem banner); not saved
+  sso: null, // {label} when the sign-in page should offer single sign-on (an account is linked)
+  ssoNotice: null, // {where: 'login'|'settings', tone: 'ok'|'off', text}: the outcome of a sign-on round trip
 });
+
+// The provider sends the browser back to /auth/oidc/callback, which redirects
+// to / or /settings with ?sso=<outcome> (server/src/app.js). Read it once, then
+// take it out of the address bar so a reload does not show it again.
+const SSO_NOTICES = {
+  failed: { where: 'login', tone: 'off', text: 'Single sign-on did not work. Try again, or sign in with the password. The container log says why.' },
+  not_linked: { where: 'login', tone: 'off', text: 'That account is not the one linked to WG Manager. Sign in with the password.' },
+  rate_limited: { where: 'login', tone: 'off', text: 'Too many failed attempts. Wait 15 minutes and try again.' },
+  off: { where: 'login', tone: 'off', text: 'Single sign-on is not set up on this server.' },
+  linked: { where: 'settings', tone: 'ok', text: 'Account linked. You can now sign in with it.' },
+  link_failed: { where: 'settings', tone: 'off', text: 'Linking did not work. Try again; the container log says why.' },
+};
+if (typeof location !== 'undefined' && USE_ADDRESS) {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('sso');
+  if (code !== null) {
+    app.ssoNotice = SSO_NOTICES[code] ?? null;
+    if (app.ssoNotice?.where === 'settings') app.settingsFocus = 'auth';
+    params.delete('sso');
+    const q = params.toString();
+    history.replaceState(history.state, '', location.pathname + (q ? `?${q}` : '') + location.hash);
+  }
+}
 
 const SETTINGS_GROUPS = ['auth', 'server', 'notifications'];
 
@@ -113,7 +138,14 @@ onUnauthenticated((code) => {
   resetSessionState();
   app.signedOutNotice = 'You were signed out. This happens after 6 hours without use, after a password change, or when the app restarts.';
   app.phase = code === 'no_password' ? 'setup' : 'login';
+  void refreshSso();
 });
+
+/** Whether the sign-in page offers single sign-on; asked again whenever it shows. */
+async function refreshSso() {
+  const s = await api.session();
+  if (s.ok) app.sso = s.data.sso ?? null;
+}
 
 export async function boot() {
   app.phase = 'loading';
@@ -122,6 +154,7 @@ export async function boot() {
     app.phase = 'offline';
     return;
   }
+  app.sso = s.data.sso ?? null;
   if (s.data.passwordSet === false) app.phase = 'setup';
   else if (!s.data.authenticated) app.phase = 'login';
   else await connect();
@@ -306,6 +339,42 @@ export async function login(password) {
   return r;
 }
 
+/** Single sign-on: off to the provider; it sends the browser back to the app. */
+export async function ssoSignIn() {
+  const r = await api.ssoSignIn();
+  if (r.ok) {
+    app.ssoNotice = null;
+    app.signedOutNotice = null;
+    if (r.data.url) location.assign(r.data.url);
+    else await connect(); // the mock signs in at once
+  }
+  return r;
+}
+
+export async function ssoLink() {
+  const r = await api.ssoLink();
+  if (r.ok) {
+    app.ssoNotice = null;
+    if (r.data.url) location.assign(r.data.url);
+    else await reloadSettings(); // the mock links at once
+  }
+  return r;
+}
+
+export async function ssoUnlink() {
+  const r = await api.ssoUnlink();
+  if (r.ok) {
+    app.ssoNotice = null;
+    await reloadSettings();
+  }
+  return r;
+}
+
+async function reloadSettings() {
+  const st = await api.settings();
+  if (st.ok) app.settings = st.data;
+}
+
 export async function setup(code, password) {
   const r = await api.setup(code, password);
   if (r.ok) {
@@ -323,6 +392,7 @@ export async function logout() {
   resetSessionState();
   app.signedOutNotice = null;
   app.phase = 'login';
+  await refreshSso();
 }
 
 // --- changes ---------------------------------------------------------------------------

@@ -77,7 +77,7 @@ async function signedIn(c = ctx) {
 
 test('fresh install: no password, setup code printed to the log', async () => {
   const { json } = await client().req('GET', '/api/session');
-  assert.deepEqual(json.data, { authenticated: false, passwordSet: false, csrf: null });
+  assert.deepEqual(json.data, { authenticated: false, passwordSet: false, csrf: null, sso: null });
   assert.match(ctx.logs.join('\n'), new RegExp(`Setup code: ${code()}`));
   assert.match(code(), /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
   const mode = fs.statSync(ctx.store.p('setup-code')).mode & 0o777;

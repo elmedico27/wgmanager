@@ -13,19 +13,26 @@
 // hostkey_unconfirmed, hostkey_changed, hostkey_mismatch, key_refused (server
 // reachable but it refused the app's key), bad_response, csrf, no_route,
 // server_error (the app's own fault, not the helper's `internal`), ntfy_failed
-// (could not send a test notification), and on the browser side network (the
+// (could not send a test notification), sso_off, sso_not_linked, sso_unavailable, and on the browser side network (the
 // wgmanager server did not answer).
 //
 // The admin password hash lives in a file on the app's data volume (not in the
 // environment), so it can be set on first run and changed in Settings.
 //
-//   GET    /api/session                 -> {authenticated, passwordSet, csrf}
+//   GET    /api/session                 -> {authenticated, passwordSet, csrf, sso: {label}|null}
 //   POST   /api/setup    {code, password}  first password; code from the container log
 //   POST   /api/session  {password}     -> {authenticated}
 //   DELETE /api/session
 //   POST   /api/password {current, password}  change; signs out other sessions
 //   GET    /api/settings                -> {ssh:{host,port,user}, publicKey, allowFrom[], bundledHelper, appVersion, update: {latest}|null, ntfy: {enabled, url?, topic?, secure?, auth?, on?, updateCheck?}}
 //   POST   /api/ntfy/test               -> {sent: true} (errors: invalid_request when ntfy is off, ntfy_failed when the send fails)
+//   POST   /api/sso/signin              -> {url}: go there to sign in at the provider (no session needed)
+//   POST   /api/sso/link                -> {url}: go there to link an account (signed in)
+//   DELETE /api/sso/link                unlink; signs out other sessions
+//   GET    /auth/oidc/callback          (not /api) the provider sends the browser here; it is
+//          redirected back to / or /settings with ?sso=<outcome> (see SSO_NOTICES in store)
+//   settings.sso: {enabled:false} or {enabled, label, issuer, redirectUri, linked: {iss, linkedAt}|null}
+//   In the mock, the sign-in and link calls answer {url: null} and take effect at once.
 //   GET    /api/hostkey                 -> {pinned: {fingerprint,type,at}|null, offered: {fingerprint,type}}
 //   POST   /api/hostkey  {fingerprint}  pin the key the server offers now (must match)
 //   DELETE /api/hostkey                 forget the pin; the next connection asks again
@@ -145,6 +152,9 @@ export const api = {
   },
   settings: (o) => call('GET', '/api/settings', undefined, o),
   testNtfy: () => call('POST', '/api/ntfy/test'),
+  ssoSignIn: () => call('POST', '/api/sso/signin', {}), // a JSON body: the server takes changes as JSON only
+  ssoLink: () => call('POST', '/api/sso/link'),
+  ssoUnlink: () => call('DELETE', '/api/sso/link'),
   hostKey: () => call('GET', '/api/hostkey'),
   pinHostKey: (fingerprint) => call('POST', '/api/hostkey', { fingerprint }),
   forgetHostKey: () => call('DELETE', '/api/hostkey'),

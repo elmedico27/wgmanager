@@ -34,6 +34,8 @@
         { key: 'sessionExpired', label: 'Session expires', app: true },
         { key: 'updateAvailable', label: 'Update available', reconnect: true, app: true },
         { key: 'ntfyEnabled', label: 'Notifications (ntfy) on', reconnect: true, app: true },
+        { key: 'ssoConfigured', label: 'Single sign-on set up', reboot: true, app: true },
+        { key: 'ssoLinked', label: 'SSO account linked', reboot: true, app: true },
       ],
     },
     {

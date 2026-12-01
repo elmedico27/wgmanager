@@ -13,6 +13,7 @@ import { createUpdateChecker, isRelease } from './updates.js';
 import { createNtfy } from './ntfy.js';
 import { createNotifier } from './notify.js';
 import { createMonitor } from './monitor.js';
+import { createOidc } from './oidc.js';
 
 let cfg;
 try {
@@ -78,7 +79,15 @@ console.log(
     : `wgmanager: update check off (${cfg.updateCheck ? 'not a release build' : 'UPDATE_CHECK=1 turns it on'})`,
 );
 
-const app = createApp({ cfg, store, transport, ui, bundledHelper, appVersion, updates, notifier, ntfy });
+// Single sign-on: outbound calls to the provider, so off unless OIDC_ISSUER is set.
+const oidc = createOidc(cfg.oidc, { log: console.log });
+console.log(
+  oidc.enabled
+    ? `wgmanager: sso on: provider ${cfg.oidc.issuer}, callback ${cfg.oidc.redirectUri}${cfg.oidc.clientSecret ? '' : ' (public client, no secret)'}`
+    : 'wgmanager: sso off (OIDC_ISSUER turns it on)',
+);
+
+const app = createApp({ cfg, store, transport, ui, bundledHelper, appVersion, updates, notifier, ntfy, oidc });
 // The web UI notices a host problem or an outdated helper by polling; this does the
 // same for ntfy while no browser is open (monitor.js). Only when ntfy wants it.
 // Without a bundled helper version there is nothing to compare, so updates alone don't need it.

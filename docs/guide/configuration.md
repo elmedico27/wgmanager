@@ -1,5 +1,6 @@
 ---
 title: Configuration reference
+outline: deep
 ---
 
 # Configuration reference
@@ -11,7 +12,7 @@ To change a setting:
 1. Edit `.env`.
 2. In the same folder, run `docker compose up -d` to apply it.
 
-The **Settings** page in the app shows the SSH and ntfy values in use but can't change them.
+The **Settings** page in the app shows the SSH, ntfy and single sign-on values in use but can't change them.
 
 ## Settings
 
@@ -22,6 +23,7 @@ The **Settings** page in the app shows the SSH and ntfy values in use but can't 
 | `SSH_HOST` | `172.29.88.1` | The address WG Manager uses to reach your server's SSH service. The default is the server itself, as seen from inside the container. | You changed the app's network. See [The app's network clashes](./troubleshooting#network-clash). |
 | `SSH_PORT` | `22` | The port your server's SSH service listens on. | Your SSH port isn't 22. |
 | `SSH_USER` | `wgweb` | The account the installer creates for WG Manager. | Almost never. |
+| `WGM_VERSION` | `latest` | Which version of the app to run: `latest` (the newest release), `edge` (the newest commit, less tested) or a fixed version such as `0.1.0`. | You want to stay on a specific version. |
 | `TRUST_PROXY` | `0` | Set to `1` only if an HTTPS reverse proxy sits in front of WG Manager. It then marks sign-in cookies as secure and trusts the proxy's `X-Forwarded-*` headers. | You put WG Manager behind a reverse proxy that serves HTTPS. |
 | `UPDATE_CHECK` | `0` | `1` or `true` makes WG Manager ask GitHub for the latest release when it starts and every 12 hours, and show a notice on the **Host** page (and a dot on the Host button) when a newer one exists. `0` or `false` (the default) means the container never contacts GitHub. Only release images check; `edge` and locally built images never do. See [Update check](./security#update-check). | You want to be told when a new release is out. |
 | `NTFY_ENABLE` | `false` | `true` (or `1`) turns on [notifications to a ntfy server](#ntfy). `false` (or `0`) means WG Manager sends nothing to ntfy. | You want to be notified about failed changes or new releases. |
@@ -31,7 +33,11 @@ The **Settings** page in the app shows the SSH and ntfy values in use but can't 
 | `NTFY_USER`, `NTFY_PASSWORD` | none | A ntfy user name and password, set together, as an alternative to a token. | Your ntfy requires sign-in and you don't use tokens. |
 | `NTFY_ON_ERRORS` | `true` | `true` sends a notification when a change fails or may be incomplete (at most 5 an hour) or when the VPN server can't be reached or is set up wrongly. WG Manager checks the server about once a minute for this and tells you once per problem, and again when it is fixed. `false` turns these off. | You want only update notices. |
 | `NTFY_ON_UPDATES` | `true` | `true` sends a notification when a newer WG Manager release exists (needs `UPDATE_CHECK=1`) or when the helper on your server is older than the one this image ships, once per release. `false` turns it off. | You want only error notices. |
-| `WGM_VERSION` | `latest` | Which version of the app to run: `latest` (the newest release), `edge` (the newest commit, less tested) or a fixed version such as `0.1.0`. | You want to stay on a specific version. |
+| `OIDC_ISSUER` | none | Turns on [single sign-on](./single-sign-on): your OpenID Connect provider's issuer address, exactly as its discovery document states it, for example `https://auth.example.com`. `https://` only. Unset means single sign-on is off and WG Manager never contacts a provider. | You want to sign in through Pocket ID, Authentik, Authelia or another OpenID Connect provider. |
+| `OIDC_CLIENT_ID` | none | The client id the provider gave you. Required when `OIDC_ISSUER` is set. | Single sign-on is on. |
+| `OIDC_CLIENT_SECRET` | none | The client secret the provider gave you. Leave it out only for a public client. | Single sign-on is on. |
+| `OIDC_REDIRECT_URI` | none | The address the provider sends your browser back to: the address you open WG Manager at, followed by `/auth/oidc/callback`, for example `https://wgmanager.example.com/auth/oidc/callback`. Register exactly this address at the provider. Required when `OIDC_ISSUER` is set. | Single sign-on is on. |
+| `OIDC_DISPLAY_NAME` | `SSO` | The button's wording, **Sign in with** this name. Letters, digits, spaces and `. _ ' -`, up to 40 characters. | You want the button to name your provider. |
 
 ## Common changes
 

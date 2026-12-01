@@ -13,6 +13,16 @@ update the helper too.
 
 ### Added
 
+- **Single sign-on (OpenID Connect):** sign in through your own provider, such as
+  Pocket ID, Authentik or Authelia, as well as with the admin password, which keeps
+  working. Off unless `OIDC_ISSUER` is set (new settings: `OIDC_ISSUER`,
+  `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_DISPLAY_NAME`;
+  `compose.yaml` passes them through). Link the one account that may sign in under
+  **Settings › Authentication**; any other account is refused. Standard
+  authorization code flow with PKCE; the ID token's signature is checked against
+  the provider's keys. Only the `openid` scope is requested and no tokens are kept.
+  Tested with Pocket ID. See the new **Single sign-on** guide page.
+
 - **Clients:** QR code and `.conf` download quick links at the end of each row
   in the list view (manageable clients only).
 - **Settings:** read-only **Notifications (ntfy)** section showing whether ntfy is

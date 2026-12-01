@@ -3,9 +3,9 @@
   import Icon from '../components/Icon.svelte';
   import InstallKey from '../components/InstallKey.svelte';
   import PasswordFields from '../components/PasswordFields.svelte';
-  import { app, savePrefs, notify, connect } from '../lib/store.svelte.js';
+  import { app, savePrefs, notify, connect, ssoLink, ssoUnlink } from '../lib/store.svelte.js';
   import { api, DEMO } from '../lib/api.js';
-  import { passwordCode, PASSWORD_TOO_SHORT, PASSWORD_TOO_LONG, REPO_URL, DOCKER_HUB_URL, versionOlder } from '../lib/format.js';
+  import { passwordCode, PASSWORD_TOO_SHORT, PASSWORD_TOO_LONG, REPO_URL, DOCKER_HUB_URL, DOCS_URL, versionOlder, errorText } from '../lib/format.js';
 
   let current = $state('');
   let password = $state('');
@@ -101,7 +101,36 @@
   });
 
   // One-line status on each group header. tone: '' | 'warn' | 'off'
-  const authStatus = { tone: '', text: 'Password sign-in' };
+  // Single sign-on (settings.sso). Linking leaves for the provider and comes back
+  // with ?sso=linked or ?sso=link_failed (app.ssoNotice, shown here).
+  let sso = $derived(app.settings?.sso);
+  let ssoBusy = $state(false);
+  let ssoError = $state(null);
+  let unlinking = $state(false);
+  let ssoNotice = $derived(app.ssoNotice?.where === 'settings' ? app.ssoNotice : null);
+  async function link() {
+    ssoBusy = true;
+    ssoError = null;
+    const r = await ssoLink();
+    if (!r.ok) {
+      ssoBusy = false;
+      ssoError = errorText(r.error);
+    } else if (!r.data.url) ssoBusy = false; // mock: linked at once
+  }
+  async function unlink() {
+    ssoBusy = true;
+    ssoError = null;
+    const r = await ssoUnlink();
+    ssoBusy = false;
+    unlinking = false;
+    if (r.ok) notify('Account unlinked. Other signed-in browsers were signed out.');
+    else ssoError = errorText(r.error);
+  }
+  const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+  let authStatus = $derived(
+    !sso?.enabled ? { tone: '', text: 'Password only' } : sso.linked ? { tone: '', text: 'Password · SSO linked' } : { tone: '', text: 'Password · SSO not linked' },
+  );
   let helperOld = $derived(versionOlder(app.version?.helper_version, app.settings?.bundledHelper));
   let serverStatus = $derived.by(() => {
     const code = app.hostError?.code;
@@ -208,6 +237,41 @@
       <div><button class="btn btn-primary" disabled={!canSave}>{saving ? 'Saving…' : 'Change password'}</button></div>
     </form>
     </section>
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">Single sign-on</h3>
+      {#if ssoNotice}
+        <p class="rounded-lg border px-3 py-2.5 text-sm {ssoNotice.tone === 'ok' ? 'border-live/40 bg-live-soft' : 'border-off/40 bg-off-soft'}" role="status">{ssoNotice.text}</p>
+      {/if}
+      {#if !sso?.enabled}
+        <p class="text-sm text-ink-2">
+          Off. To sign in through an OpenID Connect provider (such as Pocket ID, Authentik or Authelia), set the <code class="font-mono text-[13px]">OIDC_*</code> variables in <code class="font-mono text-[13px]">.env</code> and recreate the container. See <a class="text-accent underline" href="{DOCS_URL}/guide/single-sign-on" target="_blank" rel="noopener noreferrer">Single sign-on</a>.
+        </p>
+      {:else}
+        <dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt class="text-ink-3">Provider</dt><dd class="font-mono text-[13px] break-all">{sso.issuer}</dd>
+          <dt class="text-ink-3">Callback</dt><dd class="font-mono text-[13px] break-all">{sso.redirectUri}</dd>
+          <dt class="text-ink-3">Account</dt>
+          <dd>{sso.linked ? `Linked ${fmtDate(sso.linked.linkedAt)}` : 'Not linked'}</dd>
+        </dl>
+        {#if sso.linked}
+          {#if unlinking}
+            <div class="flex flex-col gap-3 rounded-lg border border-edge bg-surface-2 p-3 text-sm">
+              <p>Unlink this account? Other signed-in browsers are signed out; you stay signed in. Until you link an account again, sign in with the password.</p>
+              <div class="flex gap-2">
+                <button class="btn btn-danger" onclick={unlink} disabled={ssoBusy}>{ssoBusy ? 'Unlinking…' : 'Unlink'}</button>
+                <button class="btn btn-ghost" onclick={() => (unlinking = false)} disabled={ssoBusy}>Cancel</button>
+              </div>
+            </div>
+          {:else}
+            <div><button class="btn btn-ghost" onclick={() => (unlinking = true)}>Unlink account…</button></div>
+          {/if}
+        {:else}
+          <p class="text-sm text-ink-2">Sign in at the provider with the account you want to use. Only that account can then sign in here; the password keeps working.</p>
+          <div><button class="btn btn-primary" onclick={link} disabled={ssoBusy}>{ssoBusy ? 'Opening sign-in…' : `Link account with ${sso.label}`}</button></div>
+        {/if}
+      {/if}
+      {#if ssoError}<p class="text-sm text-off" role="alert">{ssoError}</p>{/if}
+    </section>
   </div>
 </details>
 
@@ -220,7 +284,7 @@
       <div class="overflow-x-auto">
         <table class="w-full min-w-[420px] text-left text-sm">
           <thead class="text-xs text-ink-3">
-            <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th><th class="pb-2 font-medium">Default</th></tr>
+            <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable (.env)</th><th class="pb-2 font-medium">Value</th><th class="pb-2 font-medium">Default</th></tr>
           </thead>
           <tbody>
             <tr class="border-t border-line"><td class="py-2 pr-4">Server address</td><td class="pr-4 font-mono text-[13px]">SSH_HOST</td><td class="pr-4 font-mono text-[13px]">{ssh.host}</td><td class="font-mono text-[13px] text-ink-3">172.29.88.1</td></tr>
@@ -300,7 +364,7 @@
         <div class="hidden overflow-x-auto sm:block">
           <table class="w-full text-left text-sm">
             <thead class="text-xs text-ink-3">
-              <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th></tr>
+              <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable (.env)</th><th class="pb-2 font-medium">Value</th></tr>
             </thead>
             <tbody>
               {#each rows as row}
@@ -313,7 +377,6 @@
             </tbody>
           </table>
         </div>
-        <p class="text-xs text-ink-3">These settings are read-only here. To change one, edit <code class="font-mono">.env</code> and recreate the container.</p>
         {#if ntfyHttpWarn}
           <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
             <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />

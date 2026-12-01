@@ -29,6 +29,11 @@ services:
       - NTFY_PASSWORD
       - NTFY_ON_ERRORS
       - NTFY_ON_UPDATES
+      - OIDC_ISSUER
+      - OIDC_CLIENT_ID
+      - OIDC_CLIENT_SECRET
+      - OIDC_REDIRECT_URI
+      - OIDC_DISPLAY_NAME
     ports:
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-7501}:7501"
     volumes:
