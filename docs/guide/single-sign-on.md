@@ -43,6 +43,11 @@ Then note the **client ID** and **client secret**.
 2. In the new client's settings, under **Security**, turn on **PKCE**. Turn on **Requires Re-Authentication** too if you want to confirm with your passkey every time, even when you're already signed in to Pocket ID.
 3. On the client's **Access** tab, allow only your own user or a group with only you in it.
 4. Copy the **Client ID** and **Client secret** from the client's page. The **Issuer URL** shown there is your `OIDC_ISSUER`.
+5. Optional: give the client the WG Manager logo. Download [`wgmanager-light.svg`](/icons/wgmanager-light.svg) (white, for dark themes) or [`wgmanager-dark.svg`](/icons/wgmanager-dark.svg) (black, for light themes) and upload it as the client's logo.
+
+::: tip Logo for dashboards
+The same two icons work anywhere you list your self-hosted apps (Homepage, Homarr and the like). They follow the [selfh.st icons](https://selfh.st/icons/) style: the mark alone, one colour, transparent background. Link to them on this site, for example `https://elmedico27.github.io/wgmanager/icons/wgmanager-light.svg`.
+:::
 
 ## 2. Add the settings to `.env`
 

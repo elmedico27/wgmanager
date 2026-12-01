@@ -11,6 +11,12 @@ update the helper too.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+Ships helper 0.1.5, the same as 0.4.0, so there is no need to rerun the install
+command. To use single sign-on, also take the new `compose.yaml`: it passes the
+`OIDC_*` settings into the container.
+
 ### Added
 
 - **Single sign-on (OpenID Connect):** sign in through your own provider, such as
@@ -22,7 +28,10 @@ update the helper too.
   authorization code flow with PKCE; the ID token's signature is checked against
   the provider's keys. Only the `openid` scope is requested and no tokens are kept.
   Tested with Pocket ID. See the new **Single sign-on** guide page.
-
+- **Logo icons:** the WG Manager mark as monochrome SVGs in white
+  (`wgmanager-light.svg`, for dark backgrounds) and black (`wgmanager-dark.svg`,
+  for light backgrounds), for dashboards and sign-in providers. In
+  `docs/public/icons/` and on the docs site under `/icons/`.
 - **Clients:** QR code and `.conf` download quick links at the end of each row
   in the list view (manageable clients only).
 - **Settings:** read-only **Notifications (ntfy)** section showing whether ntfy is
@@ -39,10 +48,14 @@ update the helper too.
   browser remembers which ones you left open. **Server** opens by itself when the
   server can't be reached or its identity changed, and the host-problem notices now
   link to it (**Review Server settings**).
+- **Notifications:** a failed test notification now reads "Error - could not reach
+  the ntfy server." (was "could not reach ntfy").
 - **Documentation:** the docs site now uses the app's copper accent colour in light
   and dark mode, with green tip boxes so they stay distinct from the orange warning
   boxes.
-- Slightly reorganized `.env.example` file (no new vars).
+- **Documentation:** the Configuration page lists its "Common changes" in the
+  page navigation, and its settings table follows the order of `.env.example`.
+- Slightly reorganized `.env.example` file.
 
 ## [0.4.0] - 2026-11-28
 
@@ -427,7 +440,8 @@ Verified from source, not run:
   one line per entry, and sshd matches each entry on its own with `*` and `?`
   wildcards only (OpenSSH 10.0p2).
 
-[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/elmedico27/wgmanager/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/elmedico27/wgmanager/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/elmedico27/wgmanager/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/elmedico27/wgmanager/compare/v0.3.1...v0.3.2
