@@ -38,6 +38,7 @@ The **Settings** page in the app shows the SSH, ntfy and single sign-on values i
 | `OIDC_CLIENT_SECRET` | none | The client secret the provider gave you. Leave it out only for a public client. | Single sign-on is on. |
 | `OIDC_REDIRECT_URI` | none | The address the provider sends your browser back to: the address you open WG Manager at, followed by `/auth/oidc/callback`, for example `https://wgmanager.example.com/auth/oidc/callback`. Register exactly this address at the provider. Required when `OIDC_ISSUER` is set. | Single sign-on is on. |
 | `OIDC_DISPLAY_NAME` | `SSO` | The button's wording, **Sign in with** this name. Letters, digits, spaces and `. _ ' -`, up to 40 characters. | You want the button to name your provider. |
+| `OIDC_MAX_AGE` | none | Asks the provider for a fresh sign-in: the sign-in at the provider must be at most this many seconds old. `0` means sign in again every time, even if you're already signed in at the provider. Unset leaves it to the provider. Works with any provider: if a provider ignores it, WG Manager refuses the sign-in. See [Fresh sign-in](./single-sign-on#fresh-sign-in). | You want your passkey or password every time you sign in to WG Manager. |
 
 ## Common changes
 

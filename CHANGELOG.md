@@ -11,6 +11,26 @@ update the helper too.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+Ships helper 0.1.5, the same as 0.5.0, so there is no need to rerun the install
+command. To use `OIDC_MAX_AGE`, also take the new `compose.yaml`: it passes the
+setting into the container.
+
+### Added
+
+- **Single sign-on, fresh sign-in:** new optional setting `OIDC_MAX_AGE` asks the
+  provider for a new sign-in (`0` = every time, or a number of seconds) and refuses
+  a sign-in that is older. It works with any provider and doesn't depend on a
+  setting at the provider. `compose.yaml` passes it through.
+
+### Changed
+
+- **Single sign-on, session length:** a session started with single sign-on now
+  ends when the provider's access token would (the access token lifetime set at
+  the provider), within the usual 6 hours idle and 7 days at most. Password
+  sessions are unchanged.
+
 ## [0.5.0] - 2026-12-01
 
 Ships helper 0.1.5, the same as 0.4.0, so there is no need to rerun the install
@@ -440,7 +460,8 @@ Verified from source, not run:
   one line per entry, and sshd matches each entry on its own with `*` and `?`
   wildcards only (OpenSSH 10.0p2).
 
-[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/elmedico27/wgmanager/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/elmedico27/wgmanager/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/elmedico27/wgmanager/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/elmedico27/wgmanager/compare/v0.3.2...v0.3.3

@@ -50,6 +50,8 @@ What WG Manager does to protect your server, and what it logs.
 - A sign-in in progress is tied to the browser that started it by a cookie that lasts 10 minutes and is sent only to the callback address. It can be used once.
 - The callback address comes from `OIDC_REDIRECT_URI`, never from request headers, so a forged `Host` header can't redirect a sign-in elsewhere.
 - Unlinking signs out every other browser. Changing the password keeps the link. `reset-password` removes it along with the password.
+- A session started with single sign-on ends when the provider's access token would (the lifetime set at the provider), and after 6 hours idle or 7 days at most. Password sessions are unchanged.
+- With `OIDC_MAX_AGE`, WG Manager asks for a fresh sign-in and refuses one older than allowed, using the sign-in time in the ID token. This works with any provider and doesn't depend on a setting at the provider.
 - Signing out of WG Manager doesn't sign you out of the provider.
 - The client secret is stored in `.env` next to `compose.yaml`, like your other settings.
 - Tested with Pocket ID only. Other providers that follow the standard should work.

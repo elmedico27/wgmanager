@@ -10,6 +10,15 @@
 // (it relies on TLS to the token endpoint, which OIDC Core 3.1.3.7 allows), so
 // the signature is checked here as well with validateApplicationLevelSignature.
 //
+// Fresh sign-in (OIDC_MAX_AGE): max_age is sent (with prompt=login when it is 0)
+// and oauth4webapi then requires auth_time in the ID Token and refuses one older
+// than allowed (30 s clock tolerance). This works with any provider, and fails
+// closed if a provider ignores the request.
+//
+// Session length: the token response's expires_in (the access token lifetime the
+// provider is set to) is returned so app.js can end the WG Manager session then.
+// RFC 6749 only recommends expires_in; without it the normal limits apply.
+//
 // What WG Manager keeps: only the provider's issuer and the account's `sub`
 // (stored in admin.json by auth.js). No tokens, no email, no name. Only the
 // `openid` scope is asked for.
@@ -118,13 +127,18 @@ export function createOidc(cfg, { now = () => Date.now(), log = console.log, ins
     url.searchParams.set('nonce', nonce);
     url.searchParams.set('code_challenge', await oauth.calculatePKCECodeChallenge(verifier));
     url.searchParams.set('code_challenge_method', 'S256');
+    if (cfg.maxAge !== null && cfg.maxAge !== undefined) {
+      url.searchParams.set('max_age', String(cfg.maxAge));
+      if (cfg.maxAge === 0) url.searchParams.set('prompt', 'login');
+    }
     return { ok: true, url: url.href, bind };
   }
 
   /**
    * Finish at the callback. `params` are the callback's query parameters, `bind`
    * the BIND_COOKIE value from the request. Returns
-   * { ok:true, mode, linkSession, iss, sub } or { ok:false, mode?, reason }.
+   * { ok:true, mode, linkSession, iss, sub, expiresIn } or { ok:false, mode?, reason }.
+   * expiresIn: seconds the provider's access token is valid for, or null if it did not say.
    */
   async function finish(params, bind) {
     const state = params.get('state');
@@ -139,10 +153,13 @@ export function createOidc(cfg, { now = () => Date.now(), log = console.log, ins
       const as = await discover();
       const checked = oauth.validateAuthResponse(as, client, params, state);
       const response = await oauth.authorizationCodeGrantRequest(as, client, clientAuth, checked, cfg.redirectUri, p.verifier, http());
-      const result = await oauth.processAuthorizationCodeResponse(as, client, response, { expectedNonce: p.nonce, requireIdToken: true });
+      const opts = { expectedNonce: p.nonce, requireIdToken: true };
+      if (cfg.maxAge !== null && cfg.maxAge !== undefined) opts.maxAge = cfg.maxAge;
+      const result = await oauth.processAuthorizationCodeResponse(as, client, response, opts);
       await oauth.validateApplicationLevelSignature(as, response, { ...http(), [oauth.jwksCache]: jwks });
       const claims = oauth.getValidatedIdTokenClaims(result);
-      return { ok: true, mode, linkSession: p.linkSession, iss: claims.iss, sub: claims.sub };
+      const expiresIn = typeof result.expires_in === 'number' && result.expires_in > 0 ? result.expires_in : null;
+      return { ok: true, mode, linkSession: p.linkSession, iss: claims.iss, sub: claims.sub, expiresIn };
     } catch (e) {
       return { ok: false, mode, reason: reason(e) };
     }
@@ -151,6 +168,7 @@ export function createOidc(cfg, { now = () => Date.now(), log = console.log, ins
   return {
     enabled: true,
     label: cfg.label,
+    maxAge: cfg.maxAge ?? null,
     issuer: cfg.issuer,
     redirectUri: cfg.redirectUri,
     start,

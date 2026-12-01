@@ -83,7 +83,8 @@ console.log(
 const oidc = createOidc(cfg.oidc, { log: console.log });
 console.log(
   oidc.enabled
-    ? `wgmanager: sso on: provider ${cfg.oidc.issuer}, callback ${cfg.oidc.redirectUri}${cfg.oidc.clientSecret ? '' : ' (public client, no secret)'}`
+    ? `wgmanager: sso on: provider ${cfg.oidc.issuer}, callback ${cfg.oidc.redirectUri}${cfg.oidc.clientSecret ? '' : ' (public client, no secret)'}` +
+        (cfg.oidc.maxAge === null ? '' : cfg.oidc.maxAge === 0 ? '; fresh sign-in every time' : `; sign-in at most ${cfg.oidc.maxAge} s old`)
     : 'wgmanager: sso off (OIDC_ISSUER turns it on)',
 );
 

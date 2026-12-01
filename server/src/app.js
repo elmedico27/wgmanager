@@ -101,7 +101,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
   function ssoSummary() {
     if (!oidc.enabled) return { enabled: false };
     const link = admin.link();
-    return { enabled: true, label: oidc.label, issuer: oidc.issuer, redirectUri: oidc.redirectUri, linked: link ? { iss: link.iss, linkedAt: link.linkedAt } : null };
+    return { enabled: true, label: oidc.label, issuer: oidc.issuer, redirectUri: oidc.redirectUri, maxAge: oidc.maxAge ?? null, linked: link ? { iss: link.iss, linkedAt: link.linkedAt } : null };
   }
 
   function currentSession(req) {
@@ -143,9 +143,9 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     store.writeJson('failures.json', [...failures(), entry].slice(-MAX_FAILURES));
   }
 
-  function startSession(req, res) {
-    const s = sessions.create(admin.record().generation);
-    setCookie(req, res, s.id, Math.floor(cfg.session.absoluteMs / 1000));
+  function startSession(req, res, { maxMs = null } = {}) {
+    const s = sessions.create(admin.record().generation, { maxMs });
+    setCookie(req, res, s.id, Math.floor(s.limit / 1000));
     return s;
   }
 
@@ -465,8 +465,10 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
       return redirect(res, '/?sso=not_linked');
     }
     limiter.succeed(ip);
-    startSession(req, res);
-    log(`wgmanager: sso: signed in from ${ip}`);
+    // The session ends when the provider's access token would (expires_in), if it said.
+    const s = startSession(req, res, { maxMs: r.expiresIn ? r.expiresIn * 1000 : null });
+    const hours = Math.round((s.limit / 3600000) * 10) / 10;
+    log(`wgmanager: sso: signed in from ${ip}; session ends within ${hours} h (${r.expiresIn ? 'provider token lifetime' : 'provider gave no lifetime; normal limit'})`);
     return redirect(res, '/');
   }
 

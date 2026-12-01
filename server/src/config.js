@@ -133,7 +133,12 @@ function oidc(env) {
   const label = get('OIDC_DISPLAY_NAME') || 'SSO';
   if (!/^[\p{L}\p{N} ._'-]{1,40}$/u.test(label)) throw new Error('OIDC_DISPLAY_NAME may have letters, digits, spaces and . _ \' - (up to 40 characters)');
 
-  return { enabled: true, issuer: rawIssuer, clientId, clientSecret: clientSecret || null, redirectUri: r.href, label };
+  // Ask for a fresh sign-in at the provider: the sign-in must be at most this many
+  // seconds old (OIDC max_age; checked against the ID Token's auth_time). 0 = every
+  // time. Unset = the provider decides.
+  const maxAge = int('OIDC_MAX_AGE', get('OIDC_MAX_AGE'), null, 0, 7 * 24 * 3600);
+
+  return { enabled: true, issuer: rawIssuer, clientId, clientSecret: clientSecret || null, redirectUri: r.href, label, maxAge };
 }
 
 export function loadConfig(env = process.env) {

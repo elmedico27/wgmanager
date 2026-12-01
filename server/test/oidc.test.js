@@ -38,6 +38,7 @@ async function startProvider() {
     tamper: {}, // { claims, key, omitIss, error }
     up: true,
     tokenRequests: 0,
+    expiresIn: 3600, // access token lifetime in the token response; null leaves it out
   };
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, p.base);
@@ -107,7 +108,7 @@ async function startProvider() {
       const head = b64u({ alg: 'RS256', kid: key.kid, typ: 'JWT' });
       const signed = `${head}.${b64u(claims)}`;
       const sig = crypto.sign('sha256', Buffer.from(signed), key.privateKey).toString('base64url');
-      return json(200, { access_token: 'made-up-access-token', token_type: 'Bearer', expires_in: 3600, id_token: `${signed}.${sig}` });
+      return json(200, { access_token: 'made-up-access-token', token_type: 'Bearer', ...(p.expiresIn === null ? {} : { expires_in: p.expiresIn }), id_token: `${signed}.${sig}` });
     }
     json(404, { error: 'not_found' });
   });
@@ -121,7 +122,7 @@ async function startProvider() {
 
 let ctx;
 
-async function startApp({ provider, secret = CLIENT_SECRET } = {}) {
+async function startApp({ provider, secret = CLIENT_SECRET, maxAge = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wgm-oidc-'));
   const logs = [];
   let handler = null;
@@ -129,14 +130,16 @@ async function startApp({ provider, secret = CLIENT_SECRET } = {}) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const cfg = loadConfig({ DATA_DIR: path.join(dir, 'data'), UI_DIR: path.join(dir, 'ui'), HELPER_MODE: 'mock' });
-  cfg.oidc = { enabled: true, issuer: provider.base, clientId: CLIENT_ID, clientSecret: secret, redirectUri: `${base}/auth/oidc/callback`, label: 'Test ID' };
+  cfg.oidc = { enabled: true, issuer: provider.base, clientId: CLIENT_ID, clientSecret: secret, redirectUri: `${base}/auth/oidc/callback`, label: 'Test ID', maxAge };
+  // The app's clock (sessions); tests move it forward. Token checks use the real clock.
+  const t = { now: Date.now() };
   const store = new Store(cfg.dataDir);
   store.init();
   const oidc = createOidc(cfg.oidc, { insecure: true, log: (l) => logs.push(l) });
-  const app = createApp({ cfg, store, transport: new MockTransport(cfg, mock, { delayMs: 0 }), log: (l) => logs.push(l), oidc });
+  const app = createApp({ cfg, store, transport: new MockTransport(cfg, mock, { delayMs: 0 }), log: (l) => logs.push(l), now: () => t.now, oidc });
   handler = app.handle;
   app.admin.announceSetupCode();
-  return { dir, cfg, store, app, oidc, server, base, logs };
+  return { dir, cfg, store, app, oidc, server, base, logs, t };
 }
 
 /** A browser: cookie jar (name -> value), CSRF token, manual redirects. */
@@ -409,4 +412,101 @@ test('config: OIDC settings are checked and never echoed', () => {
   ]) {
     assert.throws(() => loadConfig({ ...base, ...env }), (e) => re.test(e.message) && !e.message.includes('space-secret'));
   }
+});
+
+// --- fresh sign-in (OIDC_MAX_AGE) and session length ------------------------------------------
+
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+async function restart(opts) {
+  ctx.server.close();
+  ctx = await startApp({ provider, ...opts });
+}
+
+test('fresh sign-in is off by default: no max_age is sent and auth_time is not needed', async () => {
+  const b = await admin();
+  const r = await b.api('POST', '/api/sso/link');
+  const q = new URL(r.json.data.url).searchParams;
+  assert.equal(q.get('max_age'), null);
+  assert.equal(q.get('prompt'), null);
+  assert.equal((await b.viaProvider(r.json.data.url)).location, '/settings?sso=linked');
+  assert.equal((await b.api('GET', '/api/settings')).json.data.sso.maxAge, null);
+});
+
+test('OIDC_MAX_AGE=0 asks for a new login and refuses one that is not fresh', async () => {
+  await restart({ maxAge: 0 });
+  provider.tamper = { claims: { auth_time: nowSec() } };
+  const b = await admin();
+  const r = await b.api('POST', '/api/sso/link');
+  const q = new URL(r.json.data.url).searchParams;
+  assert.equal(q.get('max_age'), '0');
+  assert.equal(q.get('prompt'), 'login');
+  assert.equal((await b.viaProvider(r.json.data.url)).location, '/settings?sso=linked', 'linking needs a fresh login too');
+  assert.equal((await b.api('GET', '/api/settings')).json.data.sso.maxAge, 0);
+
+  assert.equal((await ssoSignIn()).location, '/', 'fresh login passes');
+
+  provider.tamper = { claims: { auth_time: nowSec() - 300 } };
+  assert.equal((await ssoSignIn()).location, '/?sso=failed', 'a login from 5 minutes ago is too old');
+  assert.match(ctx.logs.filter((l) => l.includes('sso: sign-in failed')).pop(), /too much time has elapsed/);
+
+  provider.tamper = {}; // provider ignores max_age and sends no auth_time
+  assert.equal((await ssoSignIn()).location, '/?sso=failed');
+  assert.match(ctx.logs.filter((l) => l.includes('sso: sign-in failed')).pop(), /"auth_time".*missing/);
+});
+
+test('OIDC_MAX_AGE=600 allows a login up to 10 minutes old and sends no prompt', async () => {
+  await restart({ maxAge: 600 });
+  provider.tamper = { claims: { auth_time: nowSec() - 300 } };
+  const b = await admin();
+  const r = await b.api('POST', '/api/sso/link');
+  const q = new URL(r.json.data.url).searchParams;
+  assert.equal(q.get('max_age'), '600');
+  assert.equal(q.get('prompt'), null);
+  assert.equal((await b.viaProvider(r.json.data.url)).location, '/settings?sso=linked');
+  provider.tamper = { claims: { auth_time: nowSec() - 900 } };
+  assert.equal((await ssoSignIn()).location, '/?sso=failed');
+});
+
+test('an SSO session ends when the provider\'s access token would', async () => {
+  await link(await admin());
+  provider.expiresIn = 3600;
+  const r = await ssoSignIn();
+  assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=3600/);
+  assert.match(ctx.logs.join('\n'), /session ends within 1 h \(provider token lifetime\)/);
+  ctx.t.now += 59 * 60 * 1000;
+  assert.equal((await r.browser.api('GET', '/api/session')).json.data.authenticated, true);
+  ctx.t.now += 2 * 60 * 1000;
+  assert.equal((await r.browser.api('GET', '/api/session')).json.data.authenticated, false);
+});
+
+test('without expires_in, or with one past 7 days, an SSO session gets the normal limits', async () => {
+  await link(await admin());
+  provider.expiresIn = null;
+  let r = await ssoSignIn();
+  assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=604800/);
+  assert.match(ctx.logs.join('\n'), /provider gave no lifetime; normal limit/);
+  provider.expiresIn = 30 * 24 * 3600;
+  r = await ssoSignIn();
+  assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=604800/);
+  // The 6-hour idle limit still applies.
+  ctx.t.now += 7 * 3600 * 1000;
+  assert.equal((await r.browser.api('GET', '/api/session')).json.data.authenticated, false);
+});
+
+test('password sessions are unchanged: 7 days, whatever the provider says', async () => {
+  await link(await admin());
+  const b = browser();
+  const r = await b.api('POST', '/api/session', { password: 'correct horse battery' });
+  assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=604800/);
+});
+
+test('config: OIDC_MAX_AGE is a whole number of seconds up to 7 days', () => {
+  const base = { DATA_DIR: '/tmp/x', OIDC_ISSUER: 'https://auth.example.com', OIDC_CLIENT_ID: 'abc', OIDC_REDIRECT_URI: 'https://wgm.example.com/auth/oidc/callback' };
+  assert.equal(loadConfig(base).oidc.maxAge, null);
+  assert.equal(loadConfig({ ...base, OIDC_MAX_AGE: '0' }).oidc.maxAge, 0);
+  assert.equal(loadConfig({ ...base, OIDC_MAX_AGE: '900' }).oidc.maxAge, 900);
+  assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '-1' }), /OIDC_MAX_AGE/);
+  assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '5m' }), /OIDC_MAX_AGE/);
+  assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '9999999' }), /OIDC_MAX_AGE/);
 });

@@ -34,6 +34,7 @@ services:
       - OIDC_CLIENT_SECRET
       - OIDC_REDIRECT_URI
       - OIDC_DISPLAY_NAME
+      - OIDC_MAX_AGE
     ports:
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-7501}:7501"
     volumes:

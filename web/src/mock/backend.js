@@ -173,7 +173,7 @@ async function route(method, path, body) {
           ? { enabled: true, url: 'https://ntfy.example.com', topic: 'wgmanager', secure: true, auth: { type: 'token' }, on: { errors: true, updates: true }, updateCheck: false }
           : { enabled: false },
         sso: appScenarios.ssoConfigured
-          ? { enabled: true, label: 'SSO', issuer: 'https://auth.example.com', redirectUri: 'https://wgmanager.example.com/auth/oidc/callback', linked: appScenarios.ssoLinked ? { iss: 'https://auth.example.com', linkedAt: '2026-11-30T21:00:00.000Z' } : null }
+          ? { enabled: true, label: 'SSO', issuer: 'https://auth.example.com', redirectUri: 'https://wgmanager.example.com/auth/oidc/callback', maxAge: 0, linked: appScenarios.ssoLinked ? { iss: 'https://auth.example.com', linkedAt: '2026-11-30T21:00:00.000Z' } : null }
           : { enabled: false },
       },
     };

@@ -136,7 +136,7 @@ function resetSessionState() {
 onUnauthenticated((code) => {
   if (app.phase === 'login' || app.phase === 'setup') return;
   resetSessionState();
-  app.signedOutNotice = 'You were signed out. This happens after 6 hours without use, after a password change, or when the app restarts.';
+  app.signedOutNotice = 'You were signed out. This happens after 6 hours without use, when a single sign-on session reaches the limit your provider sets, after a password change, or when the app restarts.';
   app.phase = code === 'no_password' ? 'setup' : 'login';
   void refreshSso();
 });

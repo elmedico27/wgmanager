@@ -214,10 +214,12 @@ export class Sessions {
     this.map = new Map();
   }
 
-  create(generation) {
+  /** `maxMs` shortens this session's absolute limit (single sign-on: the provider's token lifetime). */
+  create(generation, { maxMs = null } = {}) {
     const id = crypto.randomBytes(32).toString('base64url');
     const t = this.now();
-    const s = { id, created: t, seen: t, csrf: crypto.randomBytes(32).toString('base64url'), generation };
+    const limit = maxMs && maxMs > 0 ? Math.min(maxMs, this.absoluteMs) : this.absoluteMs;
+    const s = { id, created: t, seen: t, csrf: crypto.randomBytes(32).toString('base64url'), generation, limit };
     this.map.set(id, s);
     return s;
   }
@@ -228,7 +230,7 @@ export class Sessions {
     const s = this.map.get(id);
     if (!s) return null;
     const t = this.now();
-    if (t - s.seen > this.idleMs || t - s.created > this.absoluteMs || s.generation !== generation) {
+    if (t - s.seen > this.idleMs || t - s.created > s.limit || s.generation !== generation) {
       this.map.delete(id);
       return null;
     }
@@ -250,7 +252,7 @@ export class Sessions {
   sweep() {
     const t = this.now();
     for (const [id, s] of this.map) {
-      if (t - s.seen > this.idleMs || t - s.created > this.absoluteMs) this.map.delete(id);
+      if (t - s.seen > this.idleMs || t - s.created > s.limit) this.map.delete(id);
     }
   }
 }

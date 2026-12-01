@@ -127,6 +127,9 @@
     else ssoError = errorText(r.error);
   }
   const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  // OIDC_MAX_AGE: null = the provider decides, 0 = every time, else seconds.
+  const freshText = (s) =>
+    s == null ? 'Left to the provider' : s === 0 ? 'Every time' : s < 3600 ? `If the last one is over ${Math.round(s / 60)} min old` : `If the last one is over ${Math.round((s / 3600) * 10) / 10} h old`;
 
   let authStatus = $derived(
     !sso?.enabled ? { tone: '', text: 'Password only' } : sso.linked ? { tone: '', text: 'Password · SSO linked' } : { tone: '', text: 'Password · SSO not linked' },
@@ -250,9 +253,11 @@
         <dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           <dt class="text-ink-3">Provider</dt><dd class="font-mono text-[13px] break-all">{sso.issuer}</dd>
           <dt class="text-ink-3">Callback</dt><dd class="font-mono text-[13px] break-all">{sso.redirectUri}</dd>
+          <dt class="text-ink-3">Fresh sign-in</dt><dd>{freshText(sso.maxAge)}</dd>
           <dt class="text-ink-3">Account</dt>
           <dd>{sso.linked ? `Linked ${fmtDate(sso.linked.linkedAt)}` : 'Not linked'}</dd>
         </dl>
+        <p class="text-xs text-ink-3">A single sign-on session ends when the provider's access token would, at most after 7 days, and after 6 hours without use.</p>
         {#if sso.linked}
           {#if unlinking}
             <div class="flex flex-col gap-3 rounded-lg border border-edge bg-surface-2 p-3 text-sm">
