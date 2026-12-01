@@ -93,7 +93,7 @@ WG Manager asks the provider for this in the standard way and then checks the si
 
 ## Session length {#session-length}
 
-A session started with single sign-on ends when the provider's access token would expire: its **access token lifetime**, set at the provider. It also ends after 6 hours without use, and after 7 days at most, like a password session. If the provider doesn't say how long its token lasts, the normal limits apply. The log line `sso: signed in … session ends within … h` shows which applied.
+A session started with single sign-on ends when the provider's access token would expire: its **access token lifetime**, set at the provider. It also ends after 6 hours without use, and after 7 days at most, like a password session. If the provider doesn't say how long its token lasts, the normal limits apply. **Settings › Authentication** shows when your current session ends under **Expiration**, and the log line `sso: signed in … session ends within … h` shows which limit applied.
 
 Signing in with the password is not affected.
 

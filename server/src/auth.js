@@ -223,12 +223,14 @@ export class Sessions {
     this.map = new Map();
   }
 
-  /** `maxMs` shortens this session's absolute limit (single sign-on: the provider's token lifetime). */
-  create(generation, { maxMs = null } = {}) {
+  /** `via`: 'password' or 'sso'. `maxMs` shortens this session's absolute limit
+   *  (single sign-on: the provider's token lifetime); `byProvider` records that it did. */
+  create(generation, { maxMs = null, via = 'password' } = {}) {
     const id = crypto.randomBytes(32).toString('base64url');
     const t = this.now();
-    const limit = maxMs && maxMs > 0 ? Math.min(maxMs, this.absoluteMs) : this.absoluteMs;
-    const s = { id, created: t, seen: t, csrf: crypto.randomBytes(32).toString('base64url'), generation, limit };
+    const byProvider = !!(maxMs && maxMs > 0 && maxMs < this.absoluteMs);
+    const limit = byProvider ? maxMs : this.absoluteMs;
+    const s = { id, created: t, seen: t, csrf: crypto.randomBytes(32).toString('base64url'), generation, limit, via, byProvider };
     this.map.set(id, s);
     return s;
   }

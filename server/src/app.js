@@ -143,8 +143,8 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     store.writeJson('failures.json', [...failures(), entry].slice(-MAX_FAILURES));
   }
 
-  function startSession(req, res, { maxMs = null } = {}) {
-    const s = sessions.create(admin.record().generation, { maxMs });
+  function startSession(req, res, { maxMs = null, via = 'password' } = {}) {
+    const s = sessions.create(admin.record().generation, { maxMs, via });
     setCookie(req, res, s.id, Math.floor(s.limit / 1000));
     return s;
   }
@@ -309,7 +309,11 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     if (url === '/api/settings' && method === 'GET') {
       return reply(res, {
         ok: true,
-        data: { ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck), sso: ssoSummary() },
+        data: {
+          ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck), sso: ssoSummary(),
+          // This browser's session: how it signed in and when it ends at the latest (idle limit aside).
+          session: { via: session.via, endsAt: session.created + session.limit, limitMs: session.limit, byProvider: session.byProvider, idleMs: cfg.session.idleMs },
+        },
       });
     }
 
@@ -466,7 +470,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     }
     limiter.succeed(ip);
     // The session ends when the provider's access token would (expires_in), if it said.
-    const s = startSession(req, res, { maxMs: r.expiresIn ? r.expiresIn * 1000 : null });
+    const s = startSession(req, res, { maxMs: r.expiresIn ? r.expiresIn * 1000 : null, via: 'sso' });
     const hours = Math.round((s.limit / 3600000) * 10) / 10;
     log(`wgmanager: sso: signed in from ${ip}; session ends within ${hours} h (${r.expiresIn ? 'provider token lifetime' : 'provider gave no lifetime; normal limit'})`);
     return redirect(res, '/');

@@ -51,6 +51,7 @@ export const PREVIEW_SETUP_CODE = 'K7QM-4XTD-92PW';
 export const scenarios = helperScenarios;
 
 let authenticated = false;
+const sessionStart = Date.now();
 const PREVIEW_PASSWORD_HINT = 'any password works in the preview';
 
 const settings = {
@@ -169,6 +170,10 @@ async function route(method, path, body) {
       data: {
         ...settings,
         update: appScenarios.updateAvailable ? { latest: '9.9.9' } : null,
+        // This browser's session, as the server reports it (signed in with SSO when it is linked).
+        session: appScenarios.ssoLinked
+          ? { via: 'sso', endsAt: sessionStart + 4 * 3600000, limitMs: 4 * 3600000, byProvider: true, idleMs: 6 * 3600000 }
+          : { via: 'password', endsAt: sessionStart + 7 * 86400000, limitMs: 7 * 86400000, byProvider: false, idleMs: 6 * 3600000 },
         ntfy: appScenarios.ntfyEnabled
           ? { enabled: true, url: 'https://ntfy.example.com', topic: 'wgmanager', secure: true, auth: { type: 'token' }, on: { errors: true, updates: true }, updateCheck: false }
           : { enabled: false },

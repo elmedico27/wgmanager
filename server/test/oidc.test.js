@@ -473,6 +473,9 @@ test('an SSO session ends when the provider\'s access token would', async () => 
   const r = await ssoSignIn();
   assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=3600/);
   assert.match(ctx.logs.join('\n'), /session ends within 1 h \(provider token lifetime\)/);
+  const started = ctx.t.now;
+  const info = (await r.browser.api('GET', '/api/settings')).json.data.session;
+  assert.deepEqual(info, { via: 'sso', endsAt: started + 3600 * 1000, limitMs: 3600 * 1000, byProvider: true, idleMs: 6 * 3600 * 1000 });
   ctx.t.now += 59 * 60 * 1000;
   assert.equal((await r.browser.api('GET', '/api/session')).json.data.authenticated, true);
   ctx.t.now += 2 * 60 * 1000;
@@ -498,6 +501,21 @@ test('password sessions are unchanged: 7 days, whatever the provider says', asyn
   const b = browser();
   const r = await b.api('POST', '/api/session', { password: 'correct horse battery' });
   assert.match(r.res.headers.getSetCookie().find((l) => l.startsWith('wgm_sid=')), /Max-Age=604800/);
+  const info = (await b.api('GET', '/api/settings')).json.data.session;
+  assert.equal(info.via, 'password');
+  assert.equal(info.byProvider, false);
+  assert.equal(info.limitMs, 7 * 24 * 3600 * 1000);
+  assert.equal(info.endsAt, ctx.t.now + info.limitMs);
+});
+
+test('an SSO session whose provider gives no lifetime is reported as the normal limit', async () => {
+  await link(await admin());
+  provider.expiresIn = null;
+  const r = await ssoSignIn();
+  const info = (await r.browser.api('GET', '/api/settings')).json.data.session;
+  assert.equal(info.via, 'sso');
+  assert.equal(info.byProvider, false);
+  assert.equal(info.limitMs, 7 * 24 * 3600 * 1000);
 });
 
 test('config: OIDC_MAX_AGE is a whole number of seconds up to 7 days', () => {

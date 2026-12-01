@@ -23,6 +23,8 @@ setting into the container.
   provider for a new sign-in (`0` = every time, or a number of seconds) and refuses
   a sign-in that is older. It works with any provider and doesn't depend on a
   setting at the provider. `compose.yaml` passes it through.
+- **Settings › Authentication › Single sign-on:** an **Expiration** row shows when
+  this browser's session ends at the latest and whether the provider set that limit.
 
 ### Changed
 

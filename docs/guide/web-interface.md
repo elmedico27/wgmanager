@@ -128,7 +128,7 @@ The other settings are in three groups that open and close with a click. Each cl
 **Authentication**
 
 - **Admin password:** enter the current password and a new one. This signs out every other browser. A password needs 12 to 128 characters. The 128 limit is counted in bytes: plain English letters, digits and symbols take one byte each; accented letters, other scripts and emoji take 2 to 4. A password that is too long is refused, never cut off.
-- **Single sign-on:** link the one account at your OpenID Connect provider that may sign in, or unlink it. Shown as off until the `OIDC_*` settings are made. See [Single sign-on](./single-sign-on).
+- **Single sign-on:** link the one account at your OpenID Connect provider that may sign in, or unlink it. **Expiration** shows when this browser's session ends at the latest. Shown as off until the `OIDC_*` settings are made. See [Single sign-on](./single-sign-on).
 
 **Server**
 
