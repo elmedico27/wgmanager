@@ -99,6 +99,15 @@ export class Admin {
     return this.record() !== null;
   }
 
+  /** Write admin.json and refresh the cache at once. File times tick coarsely (a few
+   *  ms on Linux), so a write right after a read could keep the same mtime and the
+   *  cache would serve the old record. Changes made by another process (the reset
+   *  CLI) are still picked up by mtime. */
+  save(rec) {
+    this.store.writeJson('admin.json', rec);
+    this.cache = { mtime: this.store.mtime('admin.json'), record: rec };
+  }
+
   /** Make sure a setup code exists while no password is set, and print it. */
   announceSetupCode() {
     if (this.isSet()) return null;
@@ -138,7 +147,7 @@ export class Admin {
     // the reset must not become valid again.
     rec.generation = crypto.randomBytes(12).toString('hex');
     rec.changedAt = new Date().toISOString();
-    this.store.writeJson('admin.json', rec);
+    this.save(rec);
     this.store.remove('setup-code');
     return rec;
   }
@@ -161,7 +170,7 @@ export class Admin {
     if (!rec || rec.broken) throw new Error('no admin record');
     const oidc = { iss, sub, linkedAt: new Date().toISOString() };
     if (!validLink(oidc)) throw new Error('invalid issuer or subject');
-    this.store.writeJson('admin.json', { ...rec, oidc });
+    this.save({ ...rec, oidc });
     return oidc;
   }
 
@@ -171,7 +180,7 @@ export class Admin {
     if (!rec || rec.broken) throw new Error('no admin record');
     const { oidc, ...rest } = rec;
     rest.generation = crypto.randomBytes(12).toString('hex');
-    this.store.writeJson('admin.json', rest);
+    this.save(rest);
     return rest;
   }
 

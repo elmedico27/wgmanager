@@ -31,6 +31,13 @@ setting into the container.
   the provider), within the usual 6 hours idle and 7 days at most. Password
   sessions are unchanged.
 
+### Fixed
+
+- A change to the admin record (password change, linking or unlinking single
+  sign-on) could be missed for a moment if it came within a few milliseconds of
+  the previous one, because the file's timestamp didn't change. The app now
+  updates its copy as it writes.
+
 ## [0.5.0] - 2026-12-01
 
 Ships helper 0.1.5, the same as 0.4.0, so there is no need to rerun the install

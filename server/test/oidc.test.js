@@ -366,8 +366,7 @@ test('provider down: sign-in start says so, and the password still works', async
   // A fresh app has no cached metadata, so its first discovery meets the outage.
   provider.up = false;
   await admin();
-  const rec = ctx.store.readJson('admin.json');
-  ctx.store.writeJson('admin.json', { ...rec, oidc: { iss: provider.base, sub: provider.sub, linkedAt: new Date().toISOString() } });
+  ctx.app.admin.setLink(provider.base, provider.sub); // linked earlier, while the provider was up
   assert.equal((await browser().api('POST', '/api/sso/signin')).json.error.code, 'sso_unavailable');
   assert.match(ctx.logs.join('\n'), /provider metadata unavailable/);
   assert.equal((await browser().api('POST', '/api/session', { password: 'correct horse battery' })).json.ok, true);
@@ -509,4 +508,22 @@ test('config: OIDC_MAX_AGE is a whole number of seconds up to 7 days', () => {
   assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '-1' }), /OIDC_MAX_AGE/);
   assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '5m' }), /OIDC_MAX_AGE/);
   assert.throws(() => loadConfig({ ...base, OIDC_MAX_AGE: '9999999' }), /OIDC_MAX_AGE/);
+});
+
+test('admin record: a write is seen at once even when the file time does not change', async () => {
+  // Linux file times tick every few ms; two writes in one tick keep the same mtime.
+  await admin();
+  const a = ctx.app.admin;
+  const gen = a.record().generation;
+  const mtime = ctx.store.mtime('admin.json');
+  a.setLink(provider.base, provider.sub);
+  const fs2 = await import('node:fs');
+  const t = new Date(mtime);
+  fs2.utimesSync(ctx.store.p('admin.json'), t, t); // force the same mtime as before
+  assert.equal(a.link()?.sub, provider.sub);
+  const rec = a.removeLink();
+  fs2.utimesSync(ctx.store.p('admin.json'), t, t);
+  assert.equal(a.link(), null);
+  assert.equal(a.record().generation, rec.generation);
+  assert.notEqual(rec.generation, gen);
 });
