@@ -78,7 +78,7 @@ export function createNtfy(ntfyCfg, { fetchFn = globalThis.fetch, timeoutMs = 10
     } catch (e) {
       // Only the kind of failure is reported; an error's own text can name the address.
       const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
-      return { ok: false, reason: timedOut ? 'ntfy did not answer in time' : 'could not reach ntfy' };
+      return { ok: false, reason: timedOut ? 'ntfy did not answer in time' : 'could not reach the ntfy server' };
     }
   }
 

@@ -83,7 +83,7 @@ test('an app update is announced once per release, and remembered across restart
 });
 
 test('an update notice that could not be sent is not remembered, so the next check tries again', async () => {
-  const s = setup({ results: [{ ok: false, reason: 'could not reach ntfy' }] });
+  const s = setup({ results: [{ ok: false, reason: 'could not reach the ntfy server' }] });
   const n = s.make();
   await n.appUpdate('0.3.3');
   assert.equal(s.store.readJson('ntfy-state.json'), null);

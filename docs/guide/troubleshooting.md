@@ -50,7 +50,7 @@ The server answering at `SSH_HOST` and `SSH_PORT` isn't presenting the fingerpri
 
 **Fix:**
 
-- **If you know why** (you reinstalled the server or replaced its SSH keys): go to **Settings › Server identity › Confirm a new server identity…** and confirm the new fingerprint.
+- **If you know why** (you reinstalled the server or replaced its SSH keys): go to **Settings › Server › Server identity › Confirm a new server identity…** and confirm the new fingerprint.
 - **If you don't know why:** investigate first.
 
 ## The WireGuard interface is down {#interface-down}
@@ -112,7 +112,7 @@ The app's network also must not overlap the range your VPN clients use.
 4. **Edit `compose.yaml`:** change `subnet` and `gateway` under `networks:` to your new values.
 5. **Edit `.env`:** set `SSH_HOST` to the new gateway address.
 6. **Recreate the app:** `docker compose up -d`.
-7. **Update the server's allowed addresses.** Run the install command from **Settings › App key** again, with `--allow-from` added to the end:
+7. **Update the server's allowed addresses.** Run the install command from **Settings › Server › App key** again, with `--allow-from` added to the end:
 
    ```sh
    --allow-from 127.0.0.1,::1,192.168.250.0/29

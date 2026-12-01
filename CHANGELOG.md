@@ -6,8 +6,8 @@ All notable changes to WG Manager are listed here. The format follows
 
 The helper installed on your server has its own version number, shown on the
 **Host** page. Each release below names the helper version it ships with. After
-updating the app, rerun the install command from **Settings › App key** to update
-the helper too.
+updating the app, rerun the install command from **Settings › Server › App key** to
+update the helper too.
 
 ## [Unreleased]
 
@@ -23,6 +23,12 @@ the helper too.
 
 ### Changed
 
+- **Settings:** grouped into **Authentication** (admin password), **Server** (SSH
+  connection, server identity, app key) and **Notifications** (ntfy) below
+  **Appearance**. Groups start closed, show a one-line status when closed, and your
+  browser remembers which ones you left open. **Server** opens by itself when the
+  server can't be reached or its identity changed, and the host-problem notices now
+  link to it (**Review Server settings**).
 - **Documentation:** the docs site now uses the app's copper accent colour in light
   and dark mode, with green tip boxes so they stay distinct from the orange warning
   boxes.

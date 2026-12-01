@@ -1,10 +1,11 @@
 <script>
+  import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import InstallKey from '../components/InstallKey.svelte';
   import PasswordFields from '../components/PasswordFields.svelte';
   import { app, savePrefs, notify, connect } from '../lib/store.svelte.js';
   import { api, DEMO } from '../lib/api.js';
-  import { passwordCode, PASSWORD_TOO_SHORT, PASSWORD_TOO_LONG, REPO_URL, DOCKER_HUB_URL } from '../lib/format.js';
+  import { passwordCode, PASSWORD_TOO_SHORT, PASSWORD_TOO_LONG, REPO_URL, DOCKER_HUB_URL, versionOlder } from '../lib/format.js';
 
   let current = $state('');
   let password = $state('');
@@ -52,7 +53,7 @@
     testingNtfy = false;
     ntfyResult = r.ok
       ? { ok: true, text: 'Test notification sent.' }
-      : { ok: false, text: r.error?.message || 'Could not send test notification.' };
+      : { ok: false, text: `Error - ${r.error?.message || 'could not send the test notification'}.` };
   }
 
   // Server identity (pinned SSH host key)
@@ -68,6 +69,58 @@
     forgetting = false;
     await connect(); // leads to the confirm step
   }
+  // Collapsible groups. Closed by default; a group the admin opens (or closes) is
+  // remembered in this browser (app.settingsOpen, saved in 'wgm-ui'). A group opened
+  // for them (a host problem, or a link from a banner) is not saved as their choice.
+  let open = $state({ ...app.settingsOpen });
+  const autoOpened = { auth: false, server: false, notifications: false };
+  function autoOpen(g) {
+    if (!open[g]) {
+      open[g] = true;
+      autoOpened[g] = true;
+    }
+  }
+  function toggled(g, e) {
+    const isOpen = e.currentTarget.open;
+    open[g] = isOpen;
+    if (isOpen && autoOpened[g]) return; // opened for them, not by them
+    autoOpened[g] = false;
+    if (app.settingsOpen[g] !== isOpen) {
+      app.settingsOpen[g] = isOpen;
+      savePrefs();
+    }
+  }
+  if (app.settingsFocus) {
+    autoOpen(app.settingsFocus);
+    app.settingsFocus = null;
+  }
+  // Host problems whose fix or explanation is in the Server group open it.
+  let serverProblem = $derived(['hostkey_changed', 'unreachable', 'timeout'].includes(app.hostError?.code));
+  $effect(() => {
+    if (serverProblem) untrack(() => autoOpen('server'));
+  });
+
+  // One-line status on each group header. tone: '' | 'warn' | 'off'
+  const authStatus = { tone: '', text: 'Password sign-in' };
+  let helperOld = $derived(versionOlder(app.version?.helper_version, app.settings?.bundledHelper));
+  let serverStatus = $derived.by(() => {
+    const code = app.hostError?.code;
+    if (code === 'hostkey_changed') return { tone: 'off', text: 'Server identity changed' };
+    if (code === 'unreachable') return { tone: 'off', text: 'Cannot reach the server' };
+    if (code === 'timeout') return { tone: 'off', text: 'Server not answering' };
+    if (code) return { tone: 'off', text: 'The server has a problem' };
+    if (helperOld) return { tone: 'warn', text: 'Helper update available' };
+    return { tone: '', text: hostKey?.pinned ? 'Connected · identity confirmed' : 'Connected' };
+  });
+  let ntfyHttpWarn = $derived(!!ntfy?.enabled && !ntfy.secure && ntfy.auth?.type !== 'none' && app.ntfyHttpDismissed !== ntfy.url);
+  let ntfyUpdateWarn = $derived(!!ntfy?.enabled && !!ntfy.on?.updates && !ntfy.updateCheck);
+  let ntfyStatus = $derived.by(() => {
+    if (!ntfy) return { tone: '', text: '' };
+    if (!ntfy.enabled) return { tone: '', text: 'Off' };
+    const n = (ntfyHttpWarn ? 1 : 0) + (ntfyUpdateWarn ? 1 : 0);
+    return n ? { tone: 'warn', text: `On · ${n} warning${n > 1 ? 's' : ''}` } : { tone: '', text: 'On' };
+  });
+
   const themes = [
     { id: 'system', label: 'Follow system', icon: 'auto' },
     { id: 'light', label: 'Light', icon: 'sun' },
@@ -125,139 +178,167 @@
   </div>
 </section>
 
-<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
-  <h2 class="font-semibold">Admin password</h2>
-  <form class="flex max-w-sm flex-col gap-4" onsubmit={changePassword}>
-    <div class="flex flex-col gap-1.5">
-      <label for="pw-current" class="text-sm font-medium">Current password</label>
-      <input id="pw-current" type="password" class="field" bind:value={current} autocomplete="current-password" disabled={saving} />
-    </div>
-    <PasswordFields bind:password bind:confirm idPrefix="pw" disabled={saving} />
-    {#if pwError}<p class="text-sm text-off" role="alert">{pwError}</p>{/if}
-    <div><button class="btn btn-primary" disabled={!canSave}>{saving ? 'Saving…' : 'Change password'}</button></div>
-  </form>
-</section>
+{#snippet groupHead(title, status)}
+  <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-5 py-3.5 [&::-webkit-details-marker]:hidden">
+    <Icon name="chevron" size={16} class="shrink-0 text-ink-3 transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+    <h2 class="font-semibold">{title}</h2>
+    <span class="ml-auto flex min-w-0 items-center gap-1.5 text-sm text-ink-2">
+      {#if status.tone === 'off'}
+        <Icon name="alert" size={14} class="shrink-0 text-off" />
+      {:else if status.tone === 'warn'}
+        <Icon name="alert" size={14} class="shrink-0 text-warn" />
+      {/if}
+      <span class="truncate">{status.text}</span>
+    </span>
+  </summary>
+{/snippet}
 
-<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
-  <h2 class="font-semibold">SSH connection</h2>
-  {#if ssh}
-    <div class="overflow-x-auto">
-      <table class="w-full min-w-[420px] text-left text-sm">
-        <thead class="text-xs text-ink-3">
-          <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th><th class="pb-2 font-medium">Default</th></tr>
-        </thead>
-        <tbody>
-          <tr class="border-t border-line"><td class="py-2 pr-4">Server address</td><td class="pr-4 font-mono text-[13px]">SSH_HOST</td><td class="pr-4 font-mono text-[13px]">{ssh.host}</td><td class="font-mono text-[13px] text-ink-3">172.29.88.1</td></tr>
-          <tr class="border-t border-line"><td class="py-2 pr-4">Port</td><td class="pr-4 font-mono text-[13px]">SSH_PORT</td><td class="pr-4 font-mono text-[13px]">{ssh.port}</td><td class="font-mono text-[13px] text-ink-3">22</td></tr>
-          <tr class="border-t border-line"><td class="py-2 pr-4">Account</td><td class="pr-4 font-mono text-[13px]">SSH_USER</td><td class="pr-4 font-mono text-[13px]">{ssh.user}</td><td class="font-mono text-[13px] text-ink-3">wgweb</td></tr>
-        </tbody>
-      </table>
-    </div>
-  {/if}
-</section>
+<details class="group rounded-xl border border-edge bg-surface" open={open.auth} ontoggle={(e) => toggled('auth', e)}>
+  {@render groupHead('Authentication', authStatus)}
+  <div class="flex flex-col divide-y divide-line border-t border-line">
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">Admin password</h3>
+    <form class="flex max-w-sm flex-col gap-4" onsubmit={changePassword}>
+      <div class="flex flex-col gap-1.5">
+        <label for="pw-current" class="text-sm font-medium">Current password</label>
+        <input id="pw-current" type="password" class="field" bind:value={current} autocomplete="current-password" disabled={saving} />
+      </div>
+      <PasswordFields bind:password bind:confirm idPrefix="pw" disabled={saving} />
+      {#if pwError}<p class="text-sm text-off" role="alert">{pwError}</p>{/if}
+      <div><button class="btn btn-primary" disabled={!canSave}>{saving ? 'Saving…' : 'Change password'}</button></div>
+    </form>
+    </section>
+  </div>
+</details>
 
-<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
-  <h2 class="font-semibold">Notifications (ntfy)</h2>
-  {#if ntfy}
-    {#if !ntfy.enabled}
-      <p class="text-sm text-ink-2">
-        Off. Set <code class="font-mono text-[13px]">NTFY_ENABLE=true</code> and the <code class="font-mono text-[13px]">NTFY_*</code> variables in your <code class="font-mono text-[13px]">.env</code> file to turn notifications on.
-      </p>
-    {:else}
-      {@const auth = ntfy.auth?.type}
-      {@const rows = [
-        { label: 'Status', variable: 'NTFY_ENABLE', value: 'On', mono: true },
-        { label: 'Server', variable: 'NTFY_URL', value: ntfy.url, mono: true, wrap: true },
-        { label: 'Topic', variable: 'NTFY_TOPIC', value: ntfy.topic, mono: true, wrap: true },
-        {
-          label: 'Authentication',
-          variable: auth === 'token' ? 'NTFY_TOKEN' : auth === 'basic' ? 'NTFY_USER' : '—',
-          value: auth === 'token' ? 'Token (set)' : auth === 'basic' ? `${ntfy.auth.user} (password set)` : 'None',
-        },
-        { label: 'Errors', variable: 'NTFY_ON_ERRORS', value: ntfy.on?.errors ? 'On' : 'Off', mono: true },
-        { label: 'Updates', variable: 'NTFY_ON_UPDATES', value: ntfy.on?.updates ? 'On' : 'Off', mono: true },
-      ]}
-      <!-- One list of rows, shown stacked on narrow screens (long URLs would clip a table) and as a table from sm up. -->
-      <dl class="flex flex-col divide-y divide-line text-sm sm:hidden">
-        {#each rows as row}
-          <div class="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
-            <dt class="flex items-baseline justify-between gap-2"><span>{row.label}</span><span class="font-mono text-xs text-ink-3">{row.variable}</span></dt>
-            <dd class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</dd>
-          </div>
-        {/each}
-      </dl>
-
-      <div class="hidden overflow-x-auto sm:block">
-        <table class="w-full text-left text-sm">
+<details class="group rounded-xl border border-edge bg-surface" open={open.server} ontoggle={(e) => toggled('server', e)}>
+  {@render groupHead('Server', serverStatus)}
+  <div class="flex flex-col divide-y divide-line border-t border-line">
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">SSH connection</h3>
+    {#if ssh}
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[420px] text-left text-sm">
           <thead class="text-xs text-ink-3">
-            <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th></tr>
+            <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th><th class="pb-2 font-medium">Default</th></tr>
           </thead>
           <tbody>
-            {#each rows as row}
-              <tr class="border-t border-line">
-                <td class="py-2 pr-4">{row.label}</td>
-                <td class="pr-4 font-mono text-[13px]">{row.variable}</td>
-                <td class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</td>
-              </tr>
-            {/each}
+            <tr class="border-t border-line"><td class="py-2 pr-4">Server address</td><td class="pr-4 font-mono text-[13px]">SSH_HOST</td><td class="pr-4 font-mono text-[13px]">{ssh.host}</td><td class="font-mono text-[13px] text-ink-3">172.29.88.1</td></tr>
+            <tr class="border-t border-line"><td class="py-2 pr-4">Port</td><td class="pr-4 font-mono text-[13px]">SSH_PORT</td><td class="pr-4 font-mono text-[13px]">{ssh.port}</td><td class="font-mono text-[13px] text-ink-3">22</td></tr>
+            <tr class="border-t border-line"><td class="py-2 pr-4">Account</td><td class="pr-4 font-mono text-[13px]">SSH_USER</td><td class="pr-4 font-mono text-[13px]">{ssh.user}</td><td class="font-mono text-[13px] text-ink-3">wgweb</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="text-xs text-ink-3">These settings are read-only here. To change one, edit <code class="font-mono">.env</code> and recreate the container.</p>
-      {#if !ntfy.secure && ntfy.auth?.type !== 'none' && app.ntfyHttpDismissed !== ntfy.url}
-        <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
-          <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
-          <span class="flex-1"><code class="font-mono text-[13px]">NTFY_URL</code> uses <code class="font-mono text-[13px]">http://</code>, so the credential is sent without encryption. Acceptable on a network you trust; otherwise use <code class="font-mono text-[13px]">https://</code>.</span>
-          <button class="-m-1 h-fit shrink-0 rounded p-1 text-ink-3 hover:text-ink" aria-label="Dismiss this warning for this address" title="Dismiss (this browser, this address)" onclick={dismissNtfyHttp}>
-            <Icon name="x" size={16} />
-          </button>
+    {/if}
+    </section>
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">Server identity</h3>
+    {#if hostKey?.pinned}
+      <div class="flex flex-col gap-1 text-sm">
+        <div class="font-mono text-[13px] break-all">{hostKey.pinned.fingerprint} <span class="font-sans text-xs text-ink-3">({hostKey.pinned.type})</span></div>
+        <div class="text-xs text-ink-3">Confirmed {new Date(hostKey.pinned.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</div>
+      </div>
+      {#if app.hostError?.code === 'hostkey_changed'}
+        <div class="rounded-lg border border-off/40 bg-off-soft px-3 py-2.5 text-sm">
+          The server now presents <span class="font-mono text-[13px] break-all">{hostKey.offered.fingerprint}</span>, which is different.
         </div>
       {/if}
-      {#if ntfy.on?.updates && !ntfy.updateCheck}
-        <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
-          <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
-          <span>App update notifications need <code class="font-mono text-[13px]">UPDATE_CHECK=1</code> in <code class="font-mono text-[13px]">.env</code>.</span>
+      {#if forgetting}
+        <div class="flex flex-col gap-3 rounded-lg border border-edge bg-surface-2 p-3 text-sm">
+          <p>Forget this fingerprint? You'll be asked to confirm the server again. Only do this if you rebuilt the server or regenerated its SSH keys.</p>
+          <div class="flex gap-2">
+            <button class="btn btn-danger" onclick={forget}>Forget and confirm again</button>
+            <button class="btn btn-ghost" onclick={() => (forgetting = false)}>Cancel</button>
+          </div>
         </div>
+      {:else}
+        <div><button class="btn btn-ghost" onclick={() => (forgetting = true)}>Confirm a new server identity…</button></div>
       {/if}
-      <div class="flex flex-wrap items-center gap-3">
-        <button class="btn btn-ghost" onclick={sendTestNtfy} disabled={testingNtfy}>
-          {testingNtfy ? 'Sending…' : 'Send test notification'}
-        </button>
-        {#if ntfyResult}
-          <span class="text-sm {ntfyResult.ok ? 'text-live-text' : 'text-off'}" role="status">{ntfyResult.text}</span>
+    {/if}
+    </section>
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">App key</h3>
+    <InstallKey />
+    </section>
+  </div>
+</details>
+
+<details class="group rounded-xl border border-edge bg-surface" open={open.notifications} ontoggle={(e) => toggled('notifications', e)}>
+  {@render groupHead('Notifications', ntfyStatus)}
+  <div class="flex flex-col divide-y divide-line border-t border-line">
+    <section class="flex flex-col gap-4 p-5">
+      <h3 class="font-medium">ntfy</h3>
+    {#if ntfy}
+      {#if !ntfy.enabled}
+        <p class="text-sm text-ink-2">
+          Off. Set <code class="font-mono text-[13px]">NTFY_ENABLE=true</code> and the <code class="font-mono text-[13px]">NTFY_*</code> variables in your <code class="font-mono text-[13px]">.env</code> file to turn notifications on.
+        </p>
+      {:else}
+        {@const auth = ntfy.auth?.type}
+        {@const rows = [
+          { label: 'Status', variable: 'NTFY_ENABLE', value: 'On', mono: true },
+          { label: 'Server', variable: 'NTFY_URL', value: ntfy.url, mono: true, wrap: true },
+          { label: 'Topic', variable: 'NTFY_TOPIC', value: ntfy.topic, mono: true, wrap: true },
+          {
+            label: 'Authentication',
+            variable: auth === 'token' ? 'NTFY_TOKEN' : auth === 'basic' ? 'NTFY_USER' : '—',
+            value: auth === 'token' ? 'Token (set)' : auth === 'basic' ? `${ntfy.auth.user} (password set)` : 'None',
+          },
+          { label: 'Errors', variable: 'NTFY_ON_ERRORS', value: ntfy.on?.errors ? 'On' : 'Off', mono: true },
+          { label: 'Updates', variable: 'NTFY_ON_UPDATES', value: ntfy.on?.updates ? 'On' : 'Off', mono: true },
+        ]}
+        <!-- One list of rows, shown stacked on narrow screens (long URLs would clip a table) and as a table from sm up. -->
+        <dl class="flex flex-col divide-y divide-line text-sm sm:hidden">
+          {#each rows as row}
+            <div class="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
+              <dt class="flex items-baseline justify-between gap-2"><span>{row.label}</span><span class="font-mono text-xs text-ink-3">{row.variable}</span></dt>
+              <dd class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</dd>
+            </div>
+          {/each}
+        </dl>
+
+        <div class="hidden overflow-x-auto sm:block">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs text-ink-3">
+              <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable</th><th class="pb-2 font-medium">Value</th></tr>
+            </thead>
+            <tbody>
+              {#each rows as row}
+                <tr class="border-t border-line">
+                  <td class="py-2 pr-4">{row.label}</td>
+                  <td class="pr-4 font-mono text-[13px]">{row.variable}</td>
+                  <td class="text-[13px] {row.mono ? 'font-mono' : ''} {row.wrap ? 'break-all' : ''}">{row.value}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-ink-3">These settings are read-only here. To change one, edit <code class="font-mono">.env</code> and recreate the container.</p>
+        {#if ntfyHttpWarn}
+          <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
+            <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
+            <span class="flex-1"><code class="font-mono text-[13px]">NTFY_URL</code> uses <code class="font-mono text-[13px]">http://</code>, so the credential is sent without encryption. Acceptable on a network you trust; otherwise use <code class="font-mono text-[13px]">https://</code>.</span>
+            <button class="-m-1 h-fit shrink-0 rounded p-1 text-ink-3 hover:text-ink" aria-label="Dismiss this warning for this address" title="Dismiss (this browser, this address)" onclick={dismissNtfyHttp}>
+              <Icon name="x" size={16} />
+            </button>
+          </div>
         {/if}
-      </div>
-    {/if}
-  {/if}
-</section>
-
-<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
-  <h2 class="font-semibold">Server identity</h2>
-  {#if hostKey?.pinned}
-    <div class="flex flex-col gap-1 text-sm">
-      <div class="font-mono text-[13px] break-all">{hostKey.pinned.fingerprint} <span class="font-sans text-xs text-ink-3">({hostKey.pinned.type})</span></div>
-      <div class="text-xs text-ink-3">Confirmed {new Date(hostKey.pinned.at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</div>
-    </div>
-    {#if app.hostError?.code === 'hostkey_changed'}
-      <div class="rounded-lg border border-off/40 bg-off-soft px-3 py-2.5 text-sm">
-        The server now presents <span class="font-mono text-[13px] break-all">{hostKey.offered.fingerprint}</span>, which is different.
-      </div>
-    {/if}
-    {#if forgetting}
-      <div class="flex flex-col gap-3 rounded-lg border border-edge bg-surface-2 p-3 text-sm">
-        <p>Forget this fingerprint? You'll be asked to confirm the server again. Only do this if you rebuilt the server or regenerated its SSH keys.</p>
-        <div class="flex gap-2">
-          <button class="btn btn-danger" onclick={forget}>Forget and confirm again</button>
-          <button class="btn btn-ghost" onclick={() => (forgetting = false)}>Cancel</button>
+        {#if ntfyUpdateWarn}
+          <div class="flex gap-2.5 rounded-lg border border-warn-line bg-warn-soft px-3 py-2.5 text-sm">
+            <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
+            <span>App update notifications need <code class="font-mono text-[13px]">UPDATE_CHECK=1</code> in <code class="font-mono text-[13px]">.env</code>.</span>
+          </div>
+        {/if}
+        <div class="flex flex-wrap items-center gap-3">
+          <button class="btn btn-ghost" onclick={sendTestNtfy} disabled={testingNtfy}>
+            {testingNtfy ? 'Sending…' : 'Send test notification'}
+          </button>
+          {#if ntfyResult}
+            <span class="text-sm {ntfyResult.ok ? 'text-live-text' : 'text-off'}" role="status">{ntfyResult.text}</span>
+          {/if}
         </div>
-      </div>
-    {:else}
-      <div><button class="btn btn-ghost" onclick={() => (forgetting = true)}>Confirm a new server identity…</button></div>
+      {/if}
     {/if}
-  {/if}
-</section>
-
-<section class="flex flex-col gap-4 rounded-xl border border-edge bg-surface p-5">
-  <h2 class="font-semibold">App key</h2>
-  <InstallKey />
-</section>
+    </section>
+  </div>
+</details>

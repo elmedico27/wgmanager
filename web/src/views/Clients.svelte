@@ -2,7 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import ClientCard from '../components/ClientCard.svelte';
-  import { app, refresh, connect, savePrefs, isFlagged, selectClient } from '../lib/store.svelte.js';
+  import { app, refresh, connect, savePrefs, isFlagged, selectClient, openSettings } from '../lib/store.svelte.js';
   import { downloadConfig } from '../lib/download.js';
   import { bytes, status, clientState, STATE_LABEL, connection, handshakeTime, ago, errorText } from '../lib/format.js';
   import { SORT_KEYS, sortClients, nextSort } from '../lib/sort.js';
@@ -184,6 +184,9 @@
       <div class="mt-1 text-ink-3">
         {list ? 'The list below is the last one received. ' : ''}Changes are paused. WG Manager checks again every 15 seconds.
       </div>
+      {#if ['hostkey_changed', 'unreachable'].includes(app.hostError.code)}
+        <button class="mt-1 inline-flex min-h-6 items-center text-ink-2 underline hover:text-ink" onclick={() => openSettings('server')}>Review Server settings</button>
+      {/if}
     </div>
     <button class="btn btn-ghost h-8" onclick={manualRefresh} disabled={refreshing}>Check now</button>
   </div>

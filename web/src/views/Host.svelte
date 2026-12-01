@@ -1,7 +1,7 @@
 <script>
   import { copyText, COPY_FAILED } from '../lib/clipboard.js';
   import Icon from '../components/Icon.svelte';
-  import { app, connect, PROTOCOL, notify } from '../lib/store.svelte.js';
+  import { app, connect, PROTOCOL, notify, openSettings } from '../lib/store.svelte.js';
   import { errorText, REPO_URL } from '../lib/format.js';
 
   let v = $derived(app.version);
@@ -46,7 +46,7 @@
       </div>
       <div class="text-ink-2">{errorText(app.hostError)}</div>
       {#if app.hostError.code === 'hostkey_changed'}
-        <button class="mt-2 btn btn-ghost h-8" onclick={() => (app.view = 'settings')}>Review in Settings</button>
+        <button class="mt-2 btn btn-ghost h-8" onclick={() => openSettings('server')}>Review Server settings</button>
       {/if}
       {#if app.hostError.code === 'protocol_mismatch'}
         <div class="mt-1 text-ink-3">Managing clients is paused until they match.</div>

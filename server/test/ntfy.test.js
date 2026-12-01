@@ -65,7 +65,7 @@ test('redirects, non-ntfy answers and oversized answers are failures', async () 
 test('network failures and timeouts are returned, never thrown, and never name the address or credential', async () => {
   const boom = async () => { throw new Error('connect ECONNREFUSED 192.168.0.5:2586 tk_exampleexampleexample1234567890'); };
   const r = await createNtfy(cfgFor(), { fetchFn: boom }).send('x');
-  assert.deepEqual(r, { ok: false, reason: 'could not reach ntfy' });
+  assert.deepEqual(r, { ok: false, reason: 'could not reach the ntfy server' });
   const slow = async (url, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(init.signal.reason)));
   const keepAlive = setTimeout(() => {}, 2000); // AbortSignal.timeout's own timer does not keep the process alive
   const t = await createNtfy(cfgFor(), { fetchFn: slow, timeoutMs: 20 }).send('x');

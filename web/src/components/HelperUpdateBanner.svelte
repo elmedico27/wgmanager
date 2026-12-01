@@ -4,7 +4,7 @@
   // Clears itself once the server reports the bundled version or newer.
   import { slide } from 'svelte/transition';
   import Icon from './Icon.svelte';
-  import { app, connect, notify } from '../lib/store.svelte.js';
+  import { app, connect, notify, openSettings } from '../lib/store.svelte.js';
   import { installCommand, versionOlder } from '../lib/format.js';
   import { copyText, COPY_FAILED } from '../lib/clipboard.js';
 
@@ -27,8 +27,7 @@
   }
 
   function toSettings() {
-    app.view = 'settings';
-    app.selected = null;
+    openSettings('server');
   }
 </script>
 
@@ -62,7 +61,7 @@
           <button class="btn btn-ghost" onclick={recheck} disabled={checking}>
             <Icon name="refresh" size={16} class={checking ? 'animate-spin' : ''} /> Check again
           </button>
-          <button class="inline-flex min-h-6 items-center text-xs text-ink-3 hover:text-ink hover:underline" onclick={toSettings}>Also in Settings › App key</button>
+          <button class="inline-flex min-h-6 items-center text-xs text-ink-3 hover:text-ink hover:underline" onclick={toSettings}>Also in Settings › Server › App key</button>
         </div>
       </div>
     </div>

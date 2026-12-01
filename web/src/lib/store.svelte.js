@@ -50,7 +50,18 @@ export const app = $state({
   theme: 'system', // system | light | dark
   updateSeen: '', // newest release number whose Host-page notice was seen (localStorage)
   ntfyHttpDismissed: '', // NTFY_URL whose "credential over http" warning was dismissed (localStorage)
+  settingsOpen: { auth: false, server: false, notifications: false }, // Settings groups the admin left open (localStorage)
+  settingsFocus: null, // one-shot: Settings group to open on the next visit (e.g. 'server' from a host-problem banner); not saved
 });
+
+const SETTINGS_GROUPS = ['auth', 'server', 'notifications'];
+
+// Go to Settings with one group opened, for links from banners and other pages.
+export function openSettings(group) {
+  app.settingsFocus = SETTINGS_GROUPS.includes(group) ? group : null;
+  app.selected = null;
+  app.view = 'settings';
+}
 
 // The page comes from the address, so links, bookmarks and refreshes land where they point.
 {
@@ -66,11 +77,14 @@ try {
   if (validSort(saved.sort)) app.sort = { key: saved.sort.key, dir: saved.sort.dir };
   if (typeof saved.updateSeen === 'string' && /^[0-9.]{0,20}$/.test(saved.updateSeen)) app.updateSeen = saved.updateSeen;
   if (typeof saved.ntfyHttpDismissed === 'string' && saved.ntfyHttpDismissed.length <= 2048) app.ntfyHttpDismissed = saved.ntfyHttpDismissed;
+  if (saved.settingsOpen && typeof saved.settingsOpen === 'object') {
+    for (const g of SETTINGS_GROUPS) app.settingsOpen[g] = saved.settingsOpen[g] === true;
+  }
 } catch {}
 
 export function savePrefs() {
   try {
-    localStorage.setItem('wgm-ui', JSON.stringify({ layout: app.layout, theme: app.theme, sort: app.sort, updateSeen: app.updateSeen, ntfyHttpDismissed: app.ntfyHttpDismissed }));
+    localStorage.setItem('wgm-ui', JSON.stringify({ layout: app.layout, theme: app.theme, sort: app.sort, updateSeen: app.updateSeen, ntfyHttpDismissed: app.ntfyHttpDismissed, settingsOpen: app.settingsOpen }));
   } catch {}
 }
 

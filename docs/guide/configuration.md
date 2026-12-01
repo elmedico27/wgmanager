@@ -55,7 +55,7 @@ Without a proxy, plain HTTP on your own network works too.
 
 2. In `.env`, set `NTFY_ENABLE`, `NTFY_URL`, `NTFY_TOPIC` and `NTFY_TOKEN`. The commented-out examples are in `.env.example`. If you installed before 0.3.3, also download the current `compose.yaml` (see [Update](./getting-started#update)); the older one doesn't pass these settings to the container.
 3. Run `docker compose up -d`.
-4. Send a test message from **Settings › Notifications (ntfy)** by clicking **Send test notification**, or from the server's shell:
+4. Send a test message from **Settings › Notifications** by clicking **Send test notification**, or from the server's shell:
 
    ```sh
    docker exec wgmanager wgmanager ntfy-test

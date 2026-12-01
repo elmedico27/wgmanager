@@ -162,7 +162,7 @@ Update the app first, then the helper. Both steps are safe to repeat. Read the [
    1. Click **Show update command**, copy the command and run it on the server.
    2. Click **Check again**. The notice disappears once the helper is current.
 
-   The same command is under **Settings › App key**. It changes only what differs, so running it again is harmless.
+   The same command is under **Settings › Server › App key**. It changes only what differs, so running it again is harmless.
 
 ## Uninstall
 
