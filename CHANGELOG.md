@@ -11,7 +11,11 @@ update the helper too.
 
 ## [Unreleased]
 
-To use `TZ`, take the new `compose.yaml`: it passes the setting into the container.
+## [0.6.0] - 2026-12-04
+
+Ships helper 0.1.5, the same as 0.5.1, so there is no need to rerun the install
+command. To use `TZ`, take the new `compose.yaml`: it passes the setting into the
+container.
 
 ### Added
 
@@ -29,6 +33,8 @@ To use `TZ`, take the new `compose.yaml`: it passes the setting into the contain
 
 - **Disabled clients** now have a dashed border and are dimmed on their cards, and
   their rows in the list are greyed out.
+- **Screen readers** now hear the client panel's two **Save** buttons as **Save note**
+  and **Save expiry**.
 
 ## [0.5.1] - 2026-12-01
 
@@ -488,7 +494,8 @@ Verified from source, not run:
   one line per entry, and sshd matches each entry on its own with `*` and `?`
   wildcards only (OpenSSH 10.0p2).
 
-[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/elmedico27/wgmanager/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/elmedico27/wgmanager/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/elmedico27/wgmanager/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/elmedico27/wgmanager/compare/v0.3.3...v0.4.0
