@@ -185,6 +185,12 @@ export function errorText(err) {
   }
 }
 
+/** Why an expiry was not saved: the server's own words for a refused date or client. */
+export function expiryError(err) {
+  if (err?.code === 'invalid_request' && err.message) return `Not saved: ${err.message}.`;
+  return errorText(err);
+}
+
 // --- admin password ----------------------------------------------------------------
 
 // Same rules as the server (server/src/auth.js): at least 12 Unicode code points

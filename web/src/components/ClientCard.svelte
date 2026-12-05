@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import StatusMark from './StatusMark.svelte';
   import SessionMeter from './SessionMeter.svelte';
+  import ExpiryMark from './ExpiryMark.svelte';
   import { app, isFlagged } from '../lib/store.svelte.js';
   import { bytes, status, clientState, unmanageableReason, isSafeName } from '../lib/format.js';
 
@@ -13,13 +14,17 @@
   let flagged = $derived(isFlagged(client.name));
   let selected = $derived(app.selected === client.name);
   let note = $derived(app.notes[client.public_key]);
+  let expiry = $derived(app.expiries[client.public_key]);
+  // Disabled: dashed darker border and dimmed like read-only cards, but on the normal background.
+  let off = $derived(state === 'off');
   const pendingWord = { enable: 'Enabling', disable: 'Disabling', remove: 'Deleting', add: 'Adding' };
 </script>
 
 {#if client.manageable}
   <button
-    class="group flex min-w-0 flex-col gap-4 rounded-xl border bg-surface p-4 text-left transition-colors duration-150
-      {selected ? 'border-accent ring-2 ring-accent-soft' : flagged ? 'border-warn-line' : 'border-edge hover:border-ink-3'}"
+    class="group flex min-w-0 flex-col gap-4 rounded-xl border bg-surface p-4 text-left transition-[border-color,opacity] duration-150
+      {off ? 'border-dashed hover:opacity-100' : ''} {off && !selected ? 'opacity-75' : ''}
+      {selected ? 'border-accent ring-2 ring-accent-soft' : flagged ? 'border-warn-line' : off ? 'border-ink-3 hover:border-ink-2' : 'border-edge hover:border-ink-3'}"
     onclick={() => (app.selected = client.name)}
     aria-haspopup="dialog"
   >
@@ -29,6 +34,7 @@
         <div class="flex min-w-0 items-center gap-1.5">
           <span class="truncate font-semibold">{client.name}</span>
           {#if note}{@render noteMark(note)}{/if}
+          {#if expiry}<ExpiryMark {expiry} nowMs={app.now * 1000} />{/if}
         </div>
         <div class="font-mono text-[13px] text-ink-2">{client.address}</div>
       </div>

@@ -6,6 +6,7 @@
 import { run, scenarios as helperScenarios, snapshot, restore, publicKeyOf, HELPER_VERSION } from './helper.js';
 import qrcode from 'qrcode-generator';
 import { passwordCode } from '../lib/format.js';
+import { ymd, endOfDay, parseYmd } from '../lib/expiry.js';
 
 // As in the real backend: UTF-8, not the library's 8-bit truncation.
 qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
@@ -40,6 +41,17 @@ for (const [name, text] of [
   if (key) notes[key] = text;
 }
 
+// Client expiries by public key, as the backend keeps them in expiries.json. The
+// mock has no TZ (like a server without it), so the browser's end of day is used.
+// Two examples, counted from today: one inside the amber "soon" window, one not.
+let expiries = {};
+for (const [name, days] of [['Carol_Laptop', 2], ['Erin_Phone', 20]]) {
+  const key = publicKeyOf(name);
+  const now = new Date();
+  const date = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  if (key) expiries[key] = { date, at: endOfDay(date) };
+}
+
 // Fake ED25519 host-key fingerprints in OpenSSH's SHA256 format.
 const OFFERED_FP = 'SHA256:q3Vt8mK2pXw7LhN4bRz9cYdF1sJ6uE0aTgW5oQiHnBk';
 const OTHER_FP = 'SHA256:Zr1xY7cQ0vM3nB8kL5tW2pD9fH4sJ6gA1eU7iO3yRmT';
@@ -63,6 +75,7 @@ const settings = {
   bundledHelper: HELPER_VERSION,
   appVersion: 'demo', // a real image states its git tag (server/src/bundled.js)
   ntfy: { enabled: false },
+  timezone: null, // no TZ: an expiry ends at midnight in the browser's zone
 };
 
 const appError = (code, message) => ({ ok: false, error: { code, message } });
@@ -82,6 +95,7 @@ function loadDemo() {
     appScenarios.hostKeyPinned = s.hostKeyPinned !== false;
     if (s.pinned) pinned = s.pinned;
     if (s.notes && typeof s.notes === 'object') notes = s.notes;
+    if (s.expiries && typeof s.expiries === 'object') expiries = s.expiries;
   } catch {
     // storage blocked or unreadable: start clean
   }
@@ -91,7 +105,7 @@ function saveDemo() {
   try {
     sessionStorage.setItem(
       DEMO_KEY,
-      JSON.stringify({ helper: snapshot(), authenticated, hostKeyPinned: appScenarios.hostKeyPinned, pinned, notes }),
+      JSON.stringify({ helper: snapshot(), authenticated, hostKeyPinned: appScenarios.hostKeyPinned, pinned, notes, expiries }),
     );
   } catch {
     // storage blocked or full: the demo still works, it just forgets on refresh
@@ -226,8 +240,42 @@ async function route(method, path, body) {
     else delete notes[body.public_key];
     return { ok: true, data: { public_key: body.public_key, note: text } };
   }
+  if (path === '/api/expiries' && method === 'GET') return { ok: true, data: { expiries, timezone: null, unreadable: false } };
+  if (path === '/api/expiries' && method === 'POST') {
+    const key = body?.public_key;
+    if (body?.date === null) {
+      expiries = { ...expiries };
+      delete expiries[key];
+      return { ok: true, data: { public_key: key, expiry: null } };
+    }
+    if (!parseYmd(body?.date) || !Number.isSafeInteger(body?.at)) return appError('invalid_request', 'date must be a calendar date (YYYY-MM-DD)');
+    if (body.at <= Date.now()) return appError('invalid_request', 'that date has already passed');
+    const l = await helper('list');
+    if (!l.ok) return l;
+    const c = l.data.clients.find((x) => x.public_key === key);
+    if (!c) return appError('invalid_request', 'that client is not in the latest list');
+    if (!c.manageable) return appError('invalid_request', 'WG Manager cannot manage that client');
+    if (c.enabled === false) return appError('invalid_request', 'that client is disabled');
+    expiries = { ...expiries, [key]: { date: body.date, at: body.at } };
+    return { ok: true, data: { public_key: key, expiry: expiries[key] } };
+  }
   if (path === '/api/version') return helper('version');
-  if (path === '/api/clients' && method === 'GET') return helper('list');
+  if (path === '/api/clients' && method === 'GET') {
+    // The real server's timer runs once a minute; the mock fires due expiries when listing.
+    const due = Object.entries(expiries).filter(([, e]) => e.at <= Date.now());
+    if (due.length) {
+      const l = await helper('list');
+      for (const [key] of due) {
+        const c = l.ok && l.data.clients.find((x) => x.public_key === key);
+        if (!c) continue;
+        if (c.enabled === false || (await helper(`disable ${c.name}`)).ok) {
+          expiries = { ...expiries };
+          delete expiries[key];
+        }
+      }
+    }
+    return helper('list');
+  }
   if (path === '/api/clients' && method === 'POST') return mutation(`add ${body.name}`);
 
   if (m) {
@@ -240,12 +288,24 @@ async function route(method, path, body) {
         notes = { ...notes };
         delete notes[key];
       }
+      if (r.ok) clearExpiry(key);
       return r;
     }
-    if (method === 'POST' && (m[2] === 'enable' || m[2] === 'disable')) return mutation(`${m[2]} ${name}`);
+    if (method === 'POST' && (m[2] === 'enable' || m[2] === 'disable')) {
+      // Like the backend: enabling or disabling in the app ends the client's expiry.
+      const r = await mutation(`${m[2]} ${name}`);
+      if (r.ok) clearExpiry(publicKeyOf(name));
+      return r;
+    }
     if (method === 'GET' && m[2] === 'config') return helper(`get-config ${name}`);
   }
   return appError('not_found', 'no such route');
+}
+
+function clearExpiry(key) {
+  if (!key || !(key in expiries)) return;
+  expiries = { ...expiries };
+  delete expiries[key];
 }
 
 async function mutation(request) {

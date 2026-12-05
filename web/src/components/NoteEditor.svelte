@@ -82,7 +82,7 @@
     ></textarea>
     <div class="flex items-center justify-between gap-3">
       <button class="btn btn-ghost" onclick={save} disabled={!dirty || over > 0 || saving || app.notesUnreadable}>
-        {saving ? 'Saving…' : 'Save'}
+        {#if saving}Saving…{:else}Save<span class="sr-only"> note</span>{/if}
       </button>
       <span id="note-count-{name}" class="tabular text-xs {over ? 'font-medium text-off' : 'text-ink-2'}">{len} / {MAX}</span>
     </div>

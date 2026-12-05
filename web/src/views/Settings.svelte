@@ -309,6 +309,21 @@
       </div>
     {/if}
     </section>
+    {#if app.settings}
+      <section class="flex flex-col gap-4 p-5">
+        <h3 class="font-medium">Client expiry</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[420px] text-left text-sm">
+            <thead class="text-xs text-ink-3">
+              <tr><th class="pb-2 font-medium">Setting</th><th class="pb-2 font-medium">Variable (.env)</th><th class="pb-2 font-medium">Value</th><th class="pb-2 font-medium">Default</th></tr>
+            </thead>
+            <tbody>
+              <tr class="border-t border-line"><td class="py-2 pr-4">Time zone</td><td class="pr-4 font-mono text-[13px]">TZ</td><td class="pr-4 {app.settings.timezone ? 'font-mono text-[13px]' : 'text-ink-2'}">{app.settings.timezone ?? 'Not set'}</td><td class="text-ink-3">The browser's</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {/if}
     <section class="flex flex-col gap-4 p-5">
       <h3 class="font-medium">Server identity</h3>
     {#if hostKey?.pinned}

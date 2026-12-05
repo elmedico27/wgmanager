@@ -1,4 +1,5 @@
 <script>
+  import ExpiryMark from '../components/ExpiryMark.svelte';
   import Icon from '../components/Icon.svelte';
   import StatusMark from '../components/StatusMark.svelte';
   import ClientCard from '../components/ClientCard.svelte';
@@ -269,7 +270,7 @@
             {@const conn = connection(c, app.now)}
             {@const state = states[c.name]}
             <tr
-              class="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2 {c.manageable ? '' : 'text-ink-3'}
+              class="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2 {c.manageable && state !== 'off' ? '' : 'text-ink-3'}
                 {app.selected === c.name ? 'bg-accent-soft' : ''}"
               onclick={() => selectClient(c.name)}
             >
@@ -281,6 +282,7 @@
                     {@const text = app.notes[c.public_key]}
                     <span class="shrink-0 text-ink-3" title={text} role="img" aria-label="Has a note"><Icon name="note" size={14} /></span>
                   {/if}
+                  {#if app.expiries[c.public_key]}<ExpiryMark expiry={app.expiries[c.public_key]} nowMs={app.now * 1000} />{/if}
                   {#if isFlagged(c.name)}<span class="rounded-full bg-warn-soft px-1.5 text-xs text-warn-text">Check</span>{/if}
                   {#if app.pending[c.name]}<span class="size-3 animate-spin rounded-full border-2 border-accent border-t-transparent"></span>{/if}
                 </div>

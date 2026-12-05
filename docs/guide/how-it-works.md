@@ -49,6 +49,7 @@ The app keeps everything in its data volume (`/data` inside the container). Fold
 | `admin.json` | The admin password's scrypt hash. |
 | `failures.json` | Warnings about failed or incomplete changes that haven't been acknowledged yet. |
 | `notes.json` | Client notes, by each client's public key. A note stays when its client is removed outside WG Manager (for example with `pivpn -r`). |
+| `expiries.json` | Client expiries, by each client's public key: the chosen date and the moment it ends. An expiry is removed once the client is disabled. |
 | `setup-code` | The one-time setup code, only until a password is set. |
 
 If a file is damaged:
@@ -56,6 +57,7 @@ If a file is damaged:
 - **`admin.json`:** sign-in is locked. [Reset the password](./troubleshooting#forgot-password) to recover.
 - **`hostkey.json`:** WG Manager asks you to confirm the server again.
 - **`notes.json`:** notes can't be saved until you fix or delete the file. WG Manager never overwrites it.
+- **`expiries.json`:** expiries don't run and can't be changed until you fix or delete the file. WG Manager never overwrites it.
 
 ## Tested with {#tested-with}
 

@@ -141,6 +141,16 @@ function oidc(env) {
   return { enabled: true, issuer: rawIssuer, clientId, clientSecret: clientSecret || null, redirectUri: r.href, label, maxAge };
 }
 
+/** An IANA time zone name, checked against the image's own time zone data; '' or unset = none. */
+function timezone(value) {
+  if (!value) return null;
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    throw new Error(`TZ is not a known time zone: "${value}" (example: America/Chicago)`);
+  }
+}
+
 export function loadConfig(env = process.env) {
   const cfg = {
     // Inside the container the app always listens on this port; WEB_PORT and
@@ -168,6 +178,9 @@ export function loadConfig(env = process.env) {
     // Off unless UPDATE_CHECK is 1 or true: the app makes no outbound connection
     // (besides SSH to the server) that the user has not asked for.
     updateCheck: bool('UPDATE_CHECK', env.UPDATE_CHECK, false),
+    // Time zone for client expiry (expiry.js): the usual Docker TZ variable. Unset:
+    // the browser that sets an expiry decides when its day ends.
+    timezone: timezone(env.TZ),
     ntfy: ntfy(env),
     oidc: oidc(env),
     timeouts: { readMs: 20000, mutationMs: 60000, connectSec: 10 },

@@ -18,8 +18,8 @@ Lists your VPN clients as cards or as a list. Switch between them with the two b
 
 ### Add a client
 
-1. Click **Add client**, enter a name and confirm.
-2. The new client's QR code and config download appear straight away.
+1. Click **Add client** and enter a name. To have the client turned off on a date, tick **Disable on a date** (see [Set an expiry](#set-an-expiry)).
+2. Confirm. The new client's QR code and config download appear straight away.
 3. On a phone, scan the QR code with the WireGuard app. On a computer, download the config file.
 
 **Client names:**
@@ -50,6 +50,23 @@ Good to know:
 - **Save** is disabled for notes longer than 500 characters but text is not truncated (for instance, if pasting).
 - A small note icon next to a client's name means it has a note. Point at it to read the note (on a phone, open the client).
 - Notes are stored by WG Manager, not on the server. Deleting a client deletes its note. A client re-created under the same name does not restore the previous note.
+
+### Set an expiry
+
+An expiry disables a client at the end of a chosen day, for example a guest's phone.
+
+1. Open an enabled client and tick **Disable on a date** under **Expiry**.
+2. Pick a date, or click **1 day**, **1 week** or **1 month** (counted from today).
+3. Click **Save**.
+
+The client is disabled at midnight at the end of that day, in the time zone set by [`TZ`](./configuration#settings), or in your browser's time zone if `TZ` isn't set. It is disabled, not deleted: enable it again whenever you like.
+
+Good to know:
+
+- A timer icon next to the client's name means it has an expiry. Point at it to see the date. It turns amber in the last three days, and stays amber if the expiry is overdue.
+- To remove an expiry, untick **Disable on a date**. Enabling or disabling the client yourself also removes it.
+- WG Manager checks about once a minute. If the server can't be reached at that moment, it keeps trying until the client is disabled. If the change fails partway, you get the usual [warning](#notices), once.
+- Expiries are stored by WG Manager, not on the server. Read-only clients can't have one.
 
 ### Filter by state
 
@@ -94,6 +111,10 @@ Click the same field again to reverse. Your browser remembers your choice.
 | Downloaded / Uploaded | Data transferred, counted from the device's point of view, since the WireGuard interface last started. |
 | Address | The client's address inside the VPN. |
 
+### Disabled clients
+
+A disabled client's card has a dashed border and is dimmed, and its row in the list is greyed out. Open it to enable it again.
+
 ### Greyed-out clients
 
 A greyed-out client has a padlock and is shown with a reason. Either its name breaks the rules in [Add a client](#add-a-client), or its address is outside the VPN's range. Manage these clients with `pivpn` on the server.
@@ -133,6 +154,7 @@ The other settings are in three groups that open and close with a click. Each cl
 **Server**
 
 - **SSH connection:** shows the server address, port and account WG Manager uses. To change them, edit `.env` (see [Configuration reference](./configuration)).
+- **Client expiry:** the time zone set by `TZ` that decides when an expiry's day ends, or **Not set** when your browser's time zone is used.
 - **Server identity:** the pinned fingerprint. Use **Confirm a new server identity…** only after you have deliberately replaced the server's SSH keys.
 - **App key:** the app's public SSH key and the install command, used when you [update](./getting-started#update) the helper.
 

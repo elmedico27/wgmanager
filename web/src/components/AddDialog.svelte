@@ -2,14 +2,19 @@
   import { fade, scale } from 'svelte/transition';
   import Icon from './Icon.svelte';
   import ConfigView from './ConfigView.svelte';
-  import { app, mutate } from '../lib/store.svelte.js';
-  import { nameProblem, errorText } from '../lib/format.js';
+  import ExpiryPicker from './ExpiryPicker.svelte';
+  import { app, mutate, saveExpiry } from '../lib/store.svelte.js';
+  import { nameProblem, errorText, expiryError } from '../lib/format.js';
+  import { dateLabel, parseYmd, ymd } from '../lib/expiry.js';
 
   let name = $state('');
   let touched = $state(false);
   let busy = $state(false);
   let error = $state(null);
-  let created = $state(null); // {name, config}
+  let created = $state(null); // {name, config, expiry: date | null, expiryError}
+  let expiryOn = $state(false);
+  let expiryDate = $state('');
+  let expiryOk = $derived(!expiryOn || (!!parseYmd(expiryDate) && expiryDate >= ymd(new Date())));
 
   let existing = $derived(app.list?.clients.map((c) => c.name) ?? []);
   let problem = $derived(nameProblem(name, existing));
@@ -22,6 +27,8 @@
       error = null;
       created = null;
       busy = false;
+      expiryOn = false;
+      expiryDate = '';
     }
   });
 
@@ -33,14 +40,21 @@
   async function submit(e) {
     e.preventDefault();
     touched = true;
-    if (!name || problem || busy) return;
+    if (!name || problem || busy || !expiryOk) return;
     busy = true;
     error = null;
     const target = name;
     const r = await mutate('add', target);
     busy = false;
     if (r.ok) {
-      created = { name: target, config: r.data.config };
+      created = { name: target, config: r.data.config, expiry: null, expiryError: null };
+      if (expiryOn) {
+        // The client exists now; its key comes from the list the change refreshed.
+        const key = app.list?.clients.find((c) => c.name === target)?.public_key;
+        const e = key ? await saveExpiry(key, expiryDate) : { ok: false, error: { code: 'not_found' } };
+        if (e.ok) created.expiry = expiryDate;
+        else created.expiryError = expiryError(e.error);
+      }
     } else if (r.error.code === 'backend_failed' || r.error.code === 'timeout') {
       app.adding = false; // the persistent warning takes over
     } else {
@@ -69,6 +83,11 @@
       {#if created}
         <div class="flex flex-col gap-4 px-5 pt-2 pb-5">
           <ConfigView name={created.name} config={created.config} open="qr" />
+          {#if created.expiry}
+            <p class="text-sm text-ink-2">Disabled at the end of {dateLabel(created.expiry)}.</p>
+          {:else if created.expiryError}
+            <p class="text-sm text-off">The client was added, but its expiry was not: {created.expiryError} Set it in the client's panel.</p>
+          {/if}
           <div class="flex justify-end gap-2">
             <button class="btn btn-ghost" onclick={() => { app.adding = false; app.selected = created.name; }}>Open client</button>
             <button class="btn btn-primary" onclick={close}>Done</button>
@@ -102,6 +121,8 @@
             </div>
           </div>
 
+          <ExpiryPicker bind:on={expiryOn} bind:date={expiryDate} id="add" disabled={busy} />
+
           {#if error}<p class="text-sm text-off">{error}</p>{/if}
 
           {#if busy}
@@ -113,7 +134,7 @@
 
           <div class="flex justify-end gap-2">
             <button type="button" class="btn btn-ghost" onclick={close} disabled={busy}>Cancel</button>
-            <button type="submit" class="btn btn-primary" disabled={busy || !up || !name || !!problem || !!app.hostError}>Add client</button>
+            <button type="submit" class="btn btn-primary" disabled={busy || !up || !name || !!problem || !expiryOk || !!app.hostError}>Add client</button>
           </div>
         </form>
       {/if}

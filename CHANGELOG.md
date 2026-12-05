@@ -11,6 +11,25 @@ update the helper too.
 
 ## [Unreleased]
 
+To use `TZ`, take the new `compose.yaml`: it passes the setting into the container.
+
+### Added
+
+- **Client expiry:** tick **Disable on a date** in a client's panel or in **Add client**
+  and pick a date (or **1 day**, **1 week**, **1 month**). WG Manager disables the client
+  at midnight at the end of that day, checking about once a minute and retrying until
+  it is done. A timer icon marks clients with an expiry and turns amber in the last
+  three days. Enabling or disabling a client by hand removes its expiry. A failed
+  expiry raises the usual warning (and ntfy error notice) once.
+- **New optional setting `TZ`:** the time zone in which an expiry's day ends (for
+  example `America/Chicago`). Not set: the browser's time zone. Shown in
+  **Settings › Server › Client expiry**. An unknown name stops the app at start.
+
+### Changed
+
+- **Disabled clients** now have a dashed border and are dimmed on their cards, and
+  their rows in the list are greyed out.
+
 ## [0.5.1] - 2026-12-01
 
 Ships helper 0.1.5, the same as 0.5.0, so there is no need to rerun the install

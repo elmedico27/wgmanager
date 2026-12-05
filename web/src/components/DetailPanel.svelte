@@ -7,6 +7,7 @@
   import SessionMeter from './SessionMeter.svelte';
   import ConfigView from './ConfigView.svelte';
   import NoteEditor from './NoteEditor.svelte';
+  import ExpiryEditor from './ExpiryEditor.svelte';
   import { app, mutate, notify, isFlagged, leavePanel } from '../lib/store.svelte.js';
   import { tick } from 'svelte';
   import { bytes, status, clientState, STATE_LABEL, ago, handshakeTime, date, errorText, unmanageableReason, isSafeName } from '../lib/format.js';
@@ -224,6 +225,11 @@
         </section>
 
         {#key client.public_key}<NoteEditor publicKey={client.public_key} {name} />{/key}
+
+        <!-- Only an enabled client can get an expiry; disabling ends it. -->
+        {#if !readOnly && isEnabled}
+          {#key client.public_key}<ExpiryEditor publicKey={client.public_key} {name} />{/key}
+        {/if}
 
         <section class="flex flex-col gap-3">
           <h3 class="text-sm font-semibold">Manage</h3>

@@ -21,6 +21,7 @@ services:
       - SSH_USER
       - TRUST_PROXY
       - UPDATE_CHECK
+      - TZ
       - NTFY_ENABLE
       - NTFY_URL
       - NTFY_TOPIC

@@ -11,6 +11,7 @@
 //   ready     everything else. Host problems (unreachable, timeout, changed
 //             identity, protocol mismatch, ...) show as a banner on top of the
 //             last known data; polling keeps checking and recovers on its own.
+import { endOfDay } from './expiry.js';
 import { api, onUnauthenticated } from './api.js';
 import { DEFAULT_SORT, validSort } from './sort.js';
 import { currentRoute, USE_ADDRESS } from './routes.js';
@@ -35,6 +36,7 @@ export const app = $state({
   pending: {}, // name -> action in flight
   failures: [], // unacknowledged failure warnings (from the server, plus local ones)
   notes: {}, // client notes: public key -> text (the app's own data, see api.js)
+  expiries: {}, // client expiries: public key -> {date, at} (api.js, lib/expiry.js)
   search: '', // Clients page search text: memory only (not the address, not localStorage)
   filter: 'all', // Clients page state filter: all | connected | idle | off | attention | readonly (memory only)
   notesUnreadable: false, // notes.json is damaged on the server; saving is refused
@@ -124,7 +126,7 @@ function resetSessionState() {
   Object.assign(app, {
     view: 'clients', list: null, version: null, settings: null, listError: null, hostError: null,
     hostKey: null, selected: null, openConfig: null, adding: false, pending: {}, failures: [],
-    notes: {}, notesUnreadable: false, notesFailed: false, noteDraft: null, noteDirty: false, discard: null, search: '', filter: 'all',
+    notes: {}, expiries: {}, notesUnreadable: false, notesFailed: false, noteDraft: null, noteDirty: false, discard: null, search: '', filter: 'all',
   });
   // Signing in again returns to the page in the address bar.
   const r = currentRoute();
@@ -180,7 +182,7 @@ export async function connect({ background = false } = {}) {
     app.phase = SETUP_CODES.includes(code) ? 'firstrun' : 'ready';
     if (app.phase === 'ready') {
       if (code === 'hostkey_changed') app.view = 'host';
-      await Promise.all([loadFailures(background), loadNotes(background)]);
+      await Promise.all([loadFailures(background), loadNotes(background), loadExpiries(background)]);
       startPolling();
     }
     return v;
@@ -206,7 +208,7 @@ export async function refresh({ background = false } = {}) {
   if (app.hostError) return;
   const seq = ++listSeq;
   const mine = epoch;
-  const [r] = await Promise.all([api.list({ background }), loadFailures(background), loadNotes(background)]);
+  const [r] = await Promise.all([api.list({ background }), loadFailures(background), loadNotes(background), loadExpiries(background)]);
   if (seq !== listSeq || mine !== epoch) return; // a newer refresh answered, or signed out
   app.now = Date.now() / 1000;
   if (!r.ok) {
@@ -261,6 +263,31 @@ export async function saveNote(publicKey, text) {
     app.notes = next;
   }
   notesGen++;
+  return r;
+}
+
+// Same guard as notesGen: an answer asked for before a save may be out of date.
+let expiriesGen = 0;
+
+async function loadExpiries(background) {
+  const mine = epoch;
+  const gen = expiriesGen;
+  const r = await api.expiries({ background });
+  if (mine !== epoch || gen !== expiriesGen) return;
+  if (r.ok) app.expiries = r.data.expiries;
+}
+
+/** Set a client's expiry ("YYYY-MM-DD"), or clear it with null. */
+export async function saveExpiry(publicKey, date) {
+  expiriesGen++;
+  const r = await api.setExpiry(publicKey, date, date ? endOfDay(date) : null);
+  if (r.ok) {
+    const next = { ...app.expiries };
+    if (r.data.expiry) next[publicKey] = r.data.expiry;
+    else delete next[publicKey];
+    app.expiries = next;
+  }
+  expiriesGen++;
   return r;
 }
 

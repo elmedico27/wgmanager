@@ -24,7 +24,7 @@
 //   POST   /api/session  {password}     -> {authenticated}
 //   DELETE /api/session
 //   POST   /api/password {current, password}  change; signs out other sessions
-//   GET    /api/settings                -> {ssh:{host,port,user}, publicKey, allowFrom[], bundledHelper, appVersion, update: {latest}|null, ntfy: {enabled, url?, topic?, secure?, auth?, on?, updateCheck?}}
+//   GET    /api/settings                -> {ssh:{host,port,user}, publicKey, allowFrom[], bundledHelper, appVersion, update: {latest}|null, ntfy: {enabled, url?, topic?, secure?, auth?, on?, updateCheck?}, timezone: IANA name|null}
 //   POST   /api/ntfy/test               -> {sent: true} (errors: invalid_request when ntfy is off, ntfy_failed when the send fails)
 //   POST   /api/sso/signin              -> {url}: go there to sign in at the provider (no session needed)
 //   POST   /api/sso/link                -> {url}: go there to link an account (signed in)
@@ -58,6 +58,12 @@
 //   POST   /api/notes   {public_key, note}  save one note ('' removes it; max 500)
 //          Client notes are the app's own data (notes.json in its volume), not
 //          the host's; keyed by public key. Deleting a client in the app drops its note.
+//   GET    /api/expiries                -> {expiries: {<public key>: {date, at}}, timezone, unreadable}
+//   POST   /api/expiries {public_key, date, at}  disable the client at the end of `date`
+//          ("YYYY-MM-DD"); `at` is this browser's end of that day (ms), used only when the
+//          server has no TZ. `date: null` clears it. Only for a listed, manageable, enabled
+//          client. The server's timer disables it then; enabling, disabling or deleting the
+//          client in the app clears the expiry. Kept in expiries.json in the app's volume.
 //
 // Requests made by the automatic 15 s refresh carry X-WGM-Background: 1 and do
 // not count as use for the 6-hour idle sign-out.
@@ -164,6 +170,8 @@ export const api = {
   ackFailure: (id) => call('DELETE', `/api/failures/${enc(id)}`),
   notes: (o) => call('GET', '/api/notes', undefined, o),
   saveNote: (public_key, note) => call('POST', '/api/notes', { public_key, note }),
+  expiries: (o) => call('GET', '/api/expiries', undefined, o),
+  setExpiry: (public_key, date, at) => call('POST', '/api/expiries', { public_key, date, at }),
   add: (name) => call('POST', '/api/clients', { name }),
   remove: (name) => call('DELETE', `/api/clients/${enc(name)}`),
   enable: (name) => call('POST', `/api/clients/${enc(name)}/enable`),

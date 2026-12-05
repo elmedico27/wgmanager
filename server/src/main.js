@@ -95,12 +95,14 @@ const app = createApp({ cfg, store, transport, ui, bundledHelper, appVersion, up
 const monitor = notifier && (cfg.ntfy.on.errors || (cfg.ntfy.on.updates && bundledHelper)) ? createMonitor({ call: app.helper, notifier, on: cfg.ntfy.on, bundledHelper, log: console.log }) : null;
 if (monitor) console.log('wgmanager: ntfy: checking the VPN server about once a minute (the same read-only requests the web UI makes)');
 app.admin.announceSetupCode();
+console.log(`wgmanager: expiring clients: checked about once a minute; days end at midnight in ${cfg.timezone ?? "the browser's time zone (TZ not set)"}`);
 
 const server = http.createServer(app.handle);
 server.headersTimeout = 20000;
 server.requestTimeout = 90000; // longer than the 60 s helper timeout
 updates?.start();
 monitor?.start();
+app.expiry.start();
 server.listen(cfg.listenPort, cfg.listenHost, () => {
   console.log(`wgmanager: listening on ${cfg.listenHost}:${cfg.listenPort}; helper via ${cfg.helperMode === 'mock' ? 'mock' : `ssh ${cfg.ssh.user}@${cfg.ssh.host}:${cfg.ssh.port}`}`);
 });

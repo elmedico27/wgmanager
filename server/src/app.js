@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { Admin, Sessions, FailureLimiter, csrfMatches, passwordProblem, MAX_PASSWORD_BYTES } from './auth.js';
 import { securityHeaders, noStore, sendJson, parseCookies, readJson, serveUi, serveIndex } from './http.js';
 import { Notes, cleanNote, isPublicKey } from './notes.js';
+import { Expiries, cleanExpiry, createExpiryRunner } from './expiry.js';
 import { TEXT } from './notify.js';
 import { CALLBACK_PATH, BIND_COOKIE } from './oidc.js';
 
@@ -61,6 +62,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
   const sessions = new Sessions(cfg.session, now);
   const limiter = new FailureLimiter({}, now);
   const notes = new Notes(store, log);
+  const expiries = new Expiries(store, log);
   let settingUp = false;
   // Name -> public key from the last good `list`, so a delete made in the app
   // can drop that client's note (the helper's `remove` answer has no key). A
@@ -186,28 +188,48 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
     return [...keysByName.values()].includes(key);
   }
 
-  async function mutate(res, action, name) {
-    const key = action === 'remove' ? keysByName.get(name) : undefined;
+  /**
+   * One client change through the helper, for a click in the UI or the expiry timer.
+   * `record: false` skips the failure banner and notice (an expiry retry that already
+   * reported one); `via` is added to the log line. Returns the helper envelope.
+   */
+  async function runChange(action, name, { record = true, via = null } = {}) {
+    const key = ['remove', 'enable', 'disable'].includes(action) ? keysByName.get(name) : undefined;
     const body = await helper(name ? `${action} ${name}` : action, { mutation: true });
     const result = body.ok ? 'ok' : `error:${body.error?.code}`;
     if (body.ok && key) {
+      if (action === 'remove') {
+        try {
+          // set() reports a damaged notes file by returning a code, not by throwing.
+          const problem = notes.set(key, '');
+          if (problem) log(`wgmanager: could not remove the note of deleted client ${name}: notes file ${problem}`);
+        } catch (e) {
+          log(`wgmanager: could not remove the note of deleted client ${name}: ${e.message}`);
+        }
+      }
+      // Enabling, disabling or deleting a client ends its expiry (expiring-clients.md).
       try {
-        // set() reports a damaged notes file by returning a code, not by throwing.
-        const problem = notes.set(key, '');
-        if (problem) log(`wgmanager: could not remove the note of deleted client ${name}: notes file ${problem}`);
+        const problem = expiries.clear(key);
+        if (problem) log(`wgmanager: could not clear the expiry of client ${name}: expiries file ${problem}`);
       } catch (e) {
-        log(`wgmanager: could not remove the note of deleted client ${name}: ${e.message}`);
+        log(`wgmanager: could not clear the expiry of client ${name}: ${e.message}`);
       }
     }
-    log(`wgmanager: action=${action} client=${name ?? '-'} result=${result}`);
+    log(`wgmanager: action=${action} client=${name ?? '-'} result=${result}${via ? ` via=${via}` : ''}`);
     // Exit 5 and our own timeout leave the outcome uncertain: keep a warning
     // every browser sees until someone acknowledges it.
-    if (!body.ok && (body.error?.code === 'backend_failed' || body.error?.code === 'timeout')) {
+    if (record && !body.ok && (body.error?.code === 'backend_failed' || body.error?.code === 'timeout')) {
       recordFailure(action, name, body.error);
       void notifier?.failure();
     }
-    reply(res, body);
+    return body;
   }
+
+  async function mutate(res, action, name) {
+    reply(res, await runChange(action, name));
+  }
+
+  const expiry = createExpiryRunner({ expiries, call: helper, change: runChange, log, now });
 
   // --- route handlers -------------------------------------------------------------
 
@@ -310,7 +332,7 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
       return reply(res, {
         ok: true,
         data: {
-          ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck), sso: ssoSummary(),
+          ssh: { ...cfg.ssh }, publicKey: transport.publicKey(), allowFrom: cfg.allowFrom, bundledHelper, appVersion, update: updates?.get() ?? null, ntfy: ntfySummary(cfg.ntfy, cfg.updateCheck), sso: ssoSummary(), timezone: cfg.timezone,
           // This browser's session: how it signed in and when it ends at the latest (idle limit aside).
           session: { via: session.via, endsAt: session.created + session.limit, limitMs: session.limit, byProvider: session.byProvider, idleMs: cfg.session.idleMs },
         },
@@ -386,6 +408,37 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
       if (problem === 'unreadable') return reply(res, err('server_error', 'notes.json is unreadable; see the log'));
       if (problem === 'full') return reply(res, err('invalid_request', 'too many notes'));
       return reply(res, { ok: true, data: { public_key: body.public_key, note: c.text } });
+    }
+    if (url === '/api/expiries' && method === 'GET') {
+      const r = expiries.valid();
+      const out = {};
+      for (const [k, e] of Object.entries(r.expiries)) out[k] = { date: e.date, at: e.at };
+      return reply(res, { ok: true, data: { expiries: out, timezone: cfg.timezone, unreadable: r.unreadable } });
+    }
+    if (url === '/api/expiries' && method === 'POST') {
+      const body = await readJson(req);
+      if (!isPublicKey(body.public_key)) return reply(res, err('invalid_request', 'invalid public key'));
+      const c = cleanExpiry(body, { timezone: cfg.timezone, now: now() });
+      if (c.problem) return reply(res, err('invalid_request', c.problem));
+      if (c.clear) {
+        const problem = expiries.clear(body.public_key);
+        if (problem === 'unreadable') return reply(res, err('server_error', 'expiries.json is unreadable; see the log'));
+        return reply(res, { ok: true, data: { public_key: body.public_key, expiry: null } });
+      }
+      // Only a listed, manageable, enabled client can be given an expiry.
+      const l = await helper('list');
+      if (!l.ok) return reply(res, l);
+      const clients = Array.isArray(l.data?.clients) ? l.data.clients : [];
+      keysByName = new Map(clients.map((x) => [x.name, x.public_key]));
+      const client = clients.find((x) => x.public_key === body.public_key);
+      if (!client) return reply(res, err('invalid_request', 'that client is not in the latest list'));
+      if (!client.manageable) return reply(res, err('invalid_request', 'WG Manager cannot manage that client'));
+      if (client.enabled === false) return reply(res, err('invalid_request', 'that client is disabled'));
+      const problem = expiries.set(body.public_key, c.entry);
+      if (problem === 'unreadable') return reply(res, err('server_error', 'expiries.json is unreadable; see the log'));
+      if (problem === 'full') return reply(res, err('invalid_request', 'too many expiries'));
+      log(`wgmanager: expiry set: client=${client.name} date=${c.entry.date}`);
+      return reply(res, { ok: true, data: { public_key: body.public_key, expiry: c.entry } });
     }
     if (url === '/api/clients' && method === 'POST') {
       const body = await readJson(req);
@@ -503,5 +556,5 @@ export function createApp({ cfg, store, transport, ui = new Map(), log = console
   }, 10 * 60 * 1000);
   timer.unref();
 
-  return { handle, admin, sessions, helper };
+  return { handle, admin, sessions, helper, expiry };
 }
