@@ -11,6 +11,17 @@ update the helper too.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-14
+
+## Updated
+* Bump node from 26.13.1-alpine3.24 to 26.14.0-alpine3.24 by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/23
+* Bump @sveltejs/vite-plugin-svelte from 7.3.1 to 7.3.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/26
+* Bump oauth4webapi from 3.8.8 to 3.8.9 in /server by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/27
+* Bump svelte from 5.57.3 to 5.59.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/28
+* Bump vite from 8.3.8 to 8.4.0 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/29
+
+No helper or compose file changes.
+
 ## [0.6.0] - 2026-12-04
 
 Ships helper 0.1.5, the same as 0.5.1, so there is no need to rerun the install
