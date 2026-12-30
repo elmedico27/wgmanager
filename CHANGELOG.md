@@ -11,9 +11,24 @@ update the helper too.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-19
+
+### Updated
+* Bump node from 26.14.0-alpine3.24 to 26.15.0-alpine3.24 by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/30
+* Bump actions/setup-node from 7.1.0 to 7.2.0 by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/31
+* Bump @sveltejs/vite-plugin-svelte from 7.3.2 to 7.3.3 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/32
+* Bump svelte from 5.59.2 to 5.60.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/33
+* Bump vite from 8.4.0 to 8.4.1 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/34
+* Bump node from 26.15.0-alpine3.24 to 26.15.1-alpine3.24 by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/35
+* Bump @fontsource/ibm-plex-mono from 5.3.0 to 5.3.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/36
+* Bump vite from 8.4.1 to 8.4.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/37
+* Bump @fontsource/ibm-plex-sans from 5.3.0 to 5.3.1 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/38
+
+No helper or compose file changes.
+
 ## [0.6.1] - 2026-12-14
 
-## Updated
+### Updated
 * Bump node from 26.13.1-alpine3.24 to 26.14.0-alpine3.24 by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/23
 * Bump @sveltejs/vite-plugin-svelte from 7.3.1 to 7.3.2 in /web by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/26
 * Bump oauth4webapi from 3.8.8 to 3.8.9 in /server by @dependabot[bot] in https://github.com/elmedico27/wgmanager/pull/27
@@ -506,6 +521,7 @@ Verified from source, not run:
   wildcards only (OpenSSH 10.0p2).
 
 [Unreleased]: https://github.com/elmedico27/wgmanager/compare/v0.6.0...HEAD
+[0.6.2]: https://github.com/elmedico27/wgmanager/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/elmedico27/wgmanager/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/elmedico27/wgmanager/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/elmedico27/wgmanager/compare/v0.5.0...v0.5.1
